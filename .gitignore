@@ -1,0 +1,33 @@
+*.iml
+.gradle/
+.kotlin/
+.idea/
+.DS_Store
+build/
+**/build/
+local.properties
+.externalNativeBuild/
+.cxx/
+**/.cxx/
+captures/
+
+# Secrets and signing material — never commit
+.env
+.env.*
+!.env.example
+.dev.vars
+*.jks
+*.keystore
+debug.keystore
+release-secrets.sh
+google-services.json
+*.apk
+*.aab
+
+# Local tooling / logs
+.commandcode/
+.skills/
+docs/VPS-HANDOFF.md
+*.log
+hs_err_pid*
+replay_pid*
