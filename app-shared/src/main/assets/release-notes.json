@@ -1,0 +1,112 @@
+{
+  "releases": [
+    {
+      "versionCode": 9,
+      "versionName": "0.1.9",
+      "title": "Smarter Capture Parsers, Inbox Review Deck & Fully Offline Capture",
+      "publishedAt": "2026-12-17T21:29:32Z",
+      "highlights": [
+        {
+          "title": "Smarter SMS capture",
+          "description": "The capture parser now uses ordered safety rules: failed payments, future EMI notices, card bills and balance messages can never become expenses. Balance lines are masked before the amount is read, so the spend is always the real amount, and very large amounts are routed to review instead of being booked."
+        },
+        {
+          "title": "Review deck for the Inbox",
+          "description": "Selected captures open in a card deck: confidence dots, missing-field chips and direction arrows per card. Swipe left to review later, swipe right to save when every field is known - otherwise the card springs back and tells you what is still missing. Saving advances to the next card automatically."
+        },
+        {
+          "title": "Quick Add asks what is missing",
+          "description": "The voice parser reports per-field confidence and the exact fields left to fill (amount, account, group, split people...), and Quick Add asks for them one at a time with chips instead of guessing."
+        },
+        {
+          "title": "Better Hinglish & Hindi understanding",
+          "description": "Devanagari text is tokenized correctly, lakh/hazaar word amounts parse, borrowed and refund messages are recognised as money in, and merchant names are extracted with a precision guard."
+        },
+        {
+          "title": "Capture works fully offline",
+          "description": "Captured SMS, notifications and scans plus learned merchant rules are stored in the on-device SQLite engine. No sign-in is needed in offline-only mode - the Inbox no longer requires a cloud session."
+        },
+        {
+          "title": "Google Pay notifications recognised",
+          "description": "The Google Pay package id was corrected, so its payment notifications are classified as a UPI app."
+        }
+      ]
+    },
+    {
+      "versionCode": 8,
+      "versionName": "0.1.8",
+      "title": "Offline Engine, Transactions & Transfers, Home + Insights Overhaul",
+      "publishedAt": "2026-12-16T11:10:00Z",
+      "highlights": [
+        {
+          "title": "Offline-First Engine & Cloud SQL Schemas",
+          "description": "Run wallets, contacts, shared ledgers, and split groups locally in SQLite with bundled 001–003 SQL schemas ready for built-in or BYO Supabase sync."
+        },
+        {
+          "title": "Unified Expense, Income & Transfer Sheets",
+          "description": "Add or edit entries from one tabbed sheet with wallet and category pickers, notes, date selection, and Photo Picker receipt attachments."
+        },
+        {
+          "title": "Paired Cross-Currency Wallet Transfers",
+          "description": "Auto-convert offline between wallet currencies with manual override, filter transfers cleanly, and keep paired legs synced on edit or delete."
+        },
+        {
+          "title": "Transaction Detail & Offline Receipt Preview",
+          "description": "Tap transactions to inspect full details and zoomable offline receipt previews, or jump straight to editing from Home and Reports."
+        },
+        {
+          "title": "Home Hub Overhaul",
+          "description": "Pull to refresh, view a live offline Wallets strip, see upcoming subscriptions in Needs Attention, and track deduplicated transfers in Activity."
+        },
+        {
+          "title": "Insights, Analytics & Offline ZIP Export",
+          "description": "Track 6-month cash flow, budget health, wallet net worth by currency, and subscription burn with offline FX fallbacks and one-tap ZIP backups."
+        }
+      ]
+    },
+    {
+      "versionCode": 7,
+      "versionName": "0.1.7",
+      "title": "Munim Edge 2D Pull, Head Emblem & Release Timeline",
+      "publishedAt": "2026-12-15T07:45:00Z",
+      "highlights": [
+        {
+          "title": "Free 2D Munim Pull & Head Emblem",
+          "description": "Drag Munim anywhere with your thumb along uniform dots and cross either 50% guide to open."
+        },
+        {
+          "title": "Custom Edge Style & Placement",
+          "description": "Pick Theme or grey edge shades, set transparency, and place left or right handles at any height."
+        },
+        {
+          "title": "Full Release History in What's New",
+          "description": "See missed updates with exact release dates, times, and concise notes after every jump."
+        },
+        {
+          "title": "Settings Guide Outline",
+          "description": "Quickly preview upcoming walkthroughs for navigation, customisation, and Supabase setup."
+        }
+      ]
+    },
+    {
+      "versionCode": 6,
+      "versionName": "0.1.6",
+      "title": "Smart Updates, Full Sidebar & Dock Borders",
+      "publishedAt": "2026-12-15T06:20:00Z",
+      "highlights": [
+        {
+          "title": "Floating Update Reminders",
+          "description": "Get a clean update prompt with Remind Later or jump straight into live install progress."
+        },
+        {
+          "title": "Full-Height Frosted Sidebar",
+          "description": "Enjoy a taller, wider sidebar with quick shortcuts to every money workspace and Updates."
+        },
+        {
+          "title": "Dual-Mode Dock Preview & Borders",
+          "description": "Test Light or Dark mode over live content and tune outer dock and puck borders."
+        }
+      ]
+    }
+  ]
+}

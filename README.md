@@ -1,12 +1,12 @@
 # EZfinance Open
 
-EZfinance Open is the open-source, strictly offline edition of EZfinance — a local-first
+EZfinance Open is the open-source, strictly offline edition of EZfinance - a local-first
 personal finance app for Android.
 
-- **License:** Apache License 2.0 — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE)
+- **License:** Apache License 2.0 - see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE)
 - **Copyright:** 2026 EZfinance
 - **Package:** `com.ezfinance.oss`
-- **Status:** Phase 0 scaffold (shared modules and `:app-oss` source land in Phase 1)
+- **Status:** Phase 1 - shared modules and the offline `:app-oss` build
 
 ## What this repository is
 
@@ -24,10 +24,11 @@ all EZfinance builds, plus the **EZfinance Open** app.
 ## EZfinance Open build principles
 
 - **Strictly offline:** no `INTERNET` permission, no Supabase/Firebase/FCM/Play Billing/
-  Google Play Services/Workers calls.
-- **No proprietary libraries:** ML Kit OCR is replaced by an open-source OCR engine.
-- **No paywalls or billing:** Free-tier limits stay, and hitting a limit shows a
-  “Get EZfinance Pro” prompt with external links.
+  Google Play Services/Workers calls, and no network transport code in the app.
+- **No proprietary libraries:** ML Kit OCR is replaced by the open-source Tesseract engine
+  (`tess-two` + `tessdata_fast` English model).
+- **No billing:** Free-tier limits stay, and hitting a limit shows a "Get EZfinance Pro"
+  prompt with external links to Google Play and GitHub releases.
 - **No admin/control data:** admin credentials, license keys, configs and server metadata
   live in the private repo's Cloudflare Workers D1 control plane.
 
@@ -39,30 +40,45 @@ all EZfinance builds, plus the **EZfinance Open** app.
 EZfinance Pro includes everything in EZfinance Open plus online/cloud features and Pro
 functionality. Its source is not part of this repository.
 
-## Planned module layout (Phase 1+)
+## Module layout
 
 ```
 app-oss/          # EZfinance Open app (com.ezfinance.oss, no INTERNET permission)
-core/             # shared models, local database/datastore, designsystem, common, OCR API
-feature/          # shared UI + local domain features
-premium-api/      # public capability/entitlement/upgrade contracts
-premium-oss/      # OSS implementations (Free caps, Get Pro prompt, no network)
-app-shared/       # shared Compose shell, navigation slots, theme
+app-shared/       # shared Compose shell, navigation, theme, local finance engine and UI
+premium/api/      # public entitlement/tier contracts and PremiumRuntime/UpgradeLinks
+premium/oss/      # OSS premium backend (always Free, no billing, upgrade links only)
+core/ocr-api/     # OcrEngine contract and provider
+core/ocr-oss/     # open-source Tesseract OCR implementation + bundled eng.traineddata
 ```
 
 ## Building
 
-Prerequisites: JDK 17+ (JDK 21 recommended), Android SDK platform 37.1, compatible
-build-tools/NDK as declared by the modules (added in Phase 1).
+Prerequisites: JDK 17+ (JDK 21 recommended), Android SDK platform 37.1, build-tools 37.0.0,
+NDK 28.2.13676358 and CMake 3.22.1 (declared by the modules).
 
 ```bash
 ./gradlew :app-oss:assembleDebug
 ./gradlew :app-oss:testDebugUnitTest
 ```
 
-*(Build tasks become available once the Phase 1 modules are added.)*
+The shared module compiles the optional local Munim AI runtime (`llama.cpp`, MIT) from a
+pinned source archive at build time; the first native build takes a while. Set
+`CMAKE_BUILD_PARALLEL_LEVEL` to match your CPU cores for faster builds.
+
+The debug APK is written to `app-oss/build/outputs/apk/debug/app-oss-debug.apk`.
+
+## Verifying the offline guarantee
+
+After building, confirm the merged manifest has no `INTERNET` permission and no
+Firebase/ML Kit/Play Services/Billing dependencies:
+
+```bash
+./gradlew :app-oss:assembleDebug
+grep -R "android.permission.INTERNET" app-oss/build/intermediates/merged_manifests || true
+./gradlew :app-oss:dependencies --configuration debugRuntimeClasspath
+```
 
 ## License
 
 Licensed under the Apache License, Version 2.0. See [`LICENSE`](LICENSE) and
-[`NOTICE`](NOTICE). Third-party notices will be added as dependencies are introduced.
+[`NOTICE`](NOTICE).

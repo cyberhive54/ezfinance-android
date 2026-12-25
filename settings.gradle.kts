@@ -26,5 +26,11 @@ dependencyResolutionManagement {
 
 rootProject.name = "ezfinance-open"
 
-// Phase 1 will add the shared modules and OSS app here, for example:
-// include(":app-oss", ":app-shared", ":premium-api", ":premium-oss", ":core:model", ":feature:...")
+include(
+    ":app-oss",
+    ":app-shared",
+    ":premium:api",
+    ":premium:oss",
+    ":core:ocr-api",
+    ":core:ocr-oss",
+)

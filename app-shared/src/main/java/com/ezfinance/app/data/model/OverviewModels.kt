@@ -1,0 +1,137 @@
+package com.ezfinance.app.data.model
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class GroupRow(
+    val id: String,
+    val name: String,
+    @SerialName("user_id") val userId: String = "",
+    val description: String? = null,
+    @SerialName("default_currency") val defaultCurrency: String = "INR",
+    @SerialName("invite_code") val inviteCode: String? = null,
+    @SerialName("member_user_ids") val memberUserIds: List<String> = emptyList(),
+    val archived: Boolean = false,
+    @SerialName("deleted_at") val deletedAt: String? = null,
+    val icon: String? = null,
+    val color: String? = null,
+    @SerialName("simplify_debts") val simplifyDebts: Boolean = true,
+    @SerialName("updated_at") val updatedAt: String = "",
+    @SerialName("group_type") val groupType: String = "Others",
+    @SerialName("start_date") val startDate: String? = null,
+    @SerialName("end_date") val endDate: String? = null,
+    @SerialName("enabled_chips") val enabledChips: List<String> = emptyList(),
+    @SerialName("settle_schedule") val settleSchedule: String = "manual",
+    @SerialName("settle_day_of_month") val settleDayOfMonth: Int = 1,
+    @SerialName("settle_next_due_date") val settleNextDueDate: String? = null,
+    @SerialName("auto_archive_at_end") val autoArchiveAtEnd: Boolean = false,
+    @SerialName("wallet_out_override_id") val walletOutOverrideId: String? = null,
+    @SerialName("wallet_in_override_id") val walletInOverrideId: String? = null,
+    @SerialName("archived_at") val archivedAt: String? = null,
+    @SerialName("end_prompt_dismissed") val endPromptDismissed: Boolean = false,
+)
+
+@Serializable
+data class SplitExpenseRow(
+    val id: String,
+    @SerialName("group_id") val groupId: String,
+    @SerialName("payer_user_id") val payerUserId: String? = null,
+    val title: String = "",
+    @Serializable(with = MoneySerializer::class) val amount: Double,
+    val currency: String,
+    val date: String = "",
+    @SerialName("split_rule") val splitRule: String = "equal",
+    @SerialName("deleted_at") val deletedAt: String? = null,
+    @SerialName("fx_rate_to_usd") @Serializable(with = MoneySerializer::class) val fxRateToUsd: Double? = null,
+    val notes: String? = null,
+    @SerialName("category_id") val categoryId: String? = null,
+    @SerialName("amount_minor") val amountMinor: Long? = null,
+    @SerialName("updated_at") val updatedAt: String = "",
+)
+
+@Serializable
+data class SplitShareRow(
+    val id: String,
+    @SerialName("split_expense_id") val splitExpenseId: String,
+    @SerialName("group_id") val groupId: String,
+    @SerialName("user_id") val userId: String? = null,
+    @SerialName("contact_id") val contactId: String? = null,
+    @SerialName("share_amount") @Serializable(with = MoneySerializer::class) val shareAmount: Double,
+    @SerialName("paid_amount") @Serializable(with = MoneySerializer::class) val paidAmount: Double = 0.0,
+    val currency: String,
+    @SerialName("group_member_id") val groupMemberId: String? = null,
+    @SerialName("share_amount_minor") val shareAmountMinor: Long? = null,
+    @SerialName("paid_amount_minor") val paidAmountMinor: Long? = null,
+)
+
+@Serializable
+data class SettlementRow(
+    val id: String,
+    @SerialName("group_id") val groupId: String,
+    @SerialName("from_user_id") val fromUserId: String,
+    @SerialName("to_user_id") val toUserId: String,
+    @Serializable(with = MoneySerializer::class) val amount: Double,
+    val currency: String,
+    val date: String = "",
+    @SerialName("from_member_id") val fromMemberId: String? = null,
+    @SerialName("to_member_id") val toMemberId: String? = null,
+    @SerialName("amount_minor") val amountMinor: Long? = null,
+    val method: String = "other",
+    val notes: String? = null,
+    @SerialName("settlement_batch_id") val settlementBatchId: String? = null,
+    @SerialName("deleted_at") val deletedAt: String? = null,
+    @SerialName("user_id") val userId: String = "",
+)
+
+@Serializable
+data class BudgetRow(
+    val id: String,
+    val name: String,
+    @Serializable(with = MoneySerializer::class) val amount: Double,
+    val currency: String = "USD",
+    val period: String = "monthly",
+    @SerialName("start_date") val startDate: String? = null,
+    @SerialName("end_date") val endDate: String? = null,
+    @SerialName("category_id") val categoryId: String? = null,
+    @SerialName("is_active") val isActive: Boolean = true,
+    @SerialName("deleted_at") val deletedAt: String? = null,
+    // New canonical fields are appended so existing positional constructors keep working.
+    @SerialName("user_id") val userId: String = "",
+    @SerialName("parent_id") val parentId: String? = null,
+    val rollover: Boolean = false,
+    val recurring: Boolean = false,
+    val notes: String? = null,
+    @SerialName("created_at") val createdAt: String = "",
+    @SerialName("updated_at") val updatedAt: String = "",
+)
+
+@Serializable
+data class GoalRow(
+    val id: String,
+    val name: String,
+    @SerialName("target_amount") @Serializable(with = MoneySerializer::class) val targetAmount: Double,
+    @SerialName("current_amount") @Serializable(with = MoneySerializer::class) val currentAmount: Double,
+    val currency: String = "USD",
+    val status: String = "active",
+    @SerialName("deleted_at") val deletedAt: String? = null,
+    // Appended so slice-1 positional constructors keep compiling.
+    @SerialName("user_id") val userId: String = "",
+    @SerialName("priority_id") val priorityId: String? = null,
+    @SerialName("start_date") val startDate: String? = null,
+    @SerialName("end_date") val endDate: String? = null,
+    val notes: String? = null,
+    @SerialName("created_at") val createdAt: String = "",
+    @SerialName("updated_at") val updatedAt: String = "",
+)
+
+@Serializable
+data class ActivityRow(
+    val id: String,
+    val kind: String,
+    val summary: String,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("group_id") val groupId: String? = null,
+    @SerialName("entity_type") val entityType: String? = null,
+    @SerialName("entity_id") val entityId: String? = null,
+)
