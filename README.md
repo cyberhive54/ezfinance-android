@@ -1,12 +1,15 @@
 # EZfinance Open
 
+[![OSS CI](https://github.com/cyberhive54/ezfinance-android/actions/workflows/ci.yml/badge.svg)](https://github.com/cyberhive54/ezfinance-android/actions/workflows/ci.yml)
+
 EZfinance Open is the open-source, strictly offline edition of EZfinance - a local-first
 personal finance app for Android.
 
 - **License:** Apache License 2.0 - see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE)
 - **Copyright:** 2026 EZfinance
 - **Package:** `com.ezfinance.oss`
-- **Status:** Phase 1 - shared modules and the offline `:app-oss` build
+- **Version:** 0.3.0 (versionCode 16)
+- **Status:** Phase 3 - OSS CI, offline guards, docs and submodule dispatch
 
 ## What this repository is
 
@@ -51,32 +54,30 @@ core/ocr-api/     # OcrEngine contract and provider
 core/ocr-oss/     # open-source Tesseract OCR implementation + bundled eng.traineddata
 ```
 
-## Building
+## Building and testing
 
-Prerequisites: JDK 17+ (JDK 21 recommended), Android SDK platform 37.1, build-tools 37.0.0,
-NDK 28.2.13676358 and CMake 3.22.1 (declared by the modules).
+Prerequisites and full instructions are in [`BUILDING.md`](BUILDING.md).
 
 ```bash
+./gradlew :app-shared:testDebugUnitTest
 ./gradlew :app-oss:assembleDebug
-./gradlew :app-oss:testDebugUnitTest
 ```
-
-The shared module compiles the optional local Munim AI runtime (`llama.cpp`, MIT) from a
-pinned source archive at build time; the first native build takes a while. Set
-`CMAKE_BUILD_PARALLEL_LEVEL` to match your CPU cores for faster builds.
 
 The debug APK is written to `app-oss/build/outputs/apk/debug/app-oss-debug.apk`.
 
 ## Verifying the offline guarantee
 
-After building, confirm the merged manifest has no `INTERNET` permission and no
-Firebase/ML Kit/Play Services/Billing dependencies:
+CI runs the offline manifest and dependency guards on every push and pull request. The
+exact commands are in [`BUILDING.md`](BUILDING.md); they verify that the APK has no
+`INTERNET` permission and that `debugRuntimeClasspath` contains no
+Firebase/Play Services/ML Kit/Billing/Supabase/Ktor/OkHttp artifacts.
 
-```bash
-./gradlew :app-oss:assembleDebug
-grep -R "android.permission.INTERNET" app-oss/build/intermediates/merged_manifests || true
-./gradlew :app-oss:dependencies --configuration debugRuntimeClasspath
-```
+## Project docs
+
+- [`BUILDING.md`](BUILDING.md) - build, test, offline checks and CI/submodule dispatch
+- [`OPEN-SOURCE.md`](OPEN-SOURCE.md) - open-source scope, third-party licenses and policy
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) - contribution workflow
+- [`SECURITY.md`](SECURITY.md) - private vulnerability reporting
 
 ## License
 
