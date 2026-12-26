@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import com.ezfinance.app.data.local.AttachmentStorageService
 import com.ezfinance.app.data.local.OfflineRuntime
+import com.ezfinance.app.platform.PlatformRuntime
 import com.ezfinance.app.data.model.ActivityInsert
 import com.ezfinance.app.data.model.AttachmentInsert
 import com.ezfinance.app.data.model.ContactInput
@@ -190,7 +191,7 @@ fun validCloudinaryUrl(url: String): Boolean {
 
 private const val MAX_RESPONSE_BYTES = 256 * 1024
 
-internal fun readBounded(stream: InputStream?, limit: Int = MAX_RESPONSE_BYTES): String {
+fun readBounded(stream: InputStream?, limit: Int = MAX_RESPONSE_BYTES): String {
     if (stream == null) return ""
     val buffer = ByteArray(8 * 1024)
     val out = java.io.ByteArrayOutputStream()
@@ -259,7 +260,7 @@ class ContactsRepository(
     private val source: ContactsDataSource = if (OfflineRuntime.isInitialized) {
         OfflineRuntime.contactsDataSource()
     } else { com.ezfinance.app.data.local.OfflineRuntime.uninitializedDataSource() },
-    private val signer: SignerBridge? = null,
+    private val signer: SignerBridge? = PlatformRuntime.backendOrNull()?.cloud?.signerBridge(),
     private val userIdProvider: () -> String = {
         OfflineRuntime.resolveUserId("Sign in to manage contacts")
     },
@@ -648,12 +649,16 @@ class ContactsRepository(
     }
 
     suspend fun uploadPhoto(
-        @Suppress("UNUSED_PARAMETER") bytes: ByteArray,
-        @Suppress("UNUSED_PARAMETER") mime: String,
-        @Suppress("UNUSED_PARAMETER") module: String = "ledger-contacts",
-    ): Result<String> = Result.failure(
-        IllegalStateException("Online photo upload is not available in EZfinance Open."),
-    )
+        bytes: ByteArray,
+        mime: String,
+        module: String = "ledger-contacts",
+    ): Result<String> {
+        val cloud = PlatformRuntime.backendOrNull()?.cloud
+            ?: return Result.failure(
+                IllegalStateException("Online photo upload is not available in EZfinance Open."),
+            )
+        return cloud.uploadImage(bytes, mime, module)
+    }
 
     private fun buildMultipart(
         boundary: String,

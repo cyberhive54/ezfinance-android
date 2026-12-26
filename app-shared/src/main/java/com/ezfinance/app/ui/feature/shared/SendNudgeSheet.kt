@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.ezfinance.app.data.model.NudgeType
 import com.ezfinance.app.data.model.SettleNudgeTone
 import com.ezfinance.app.data.model.SharedNudgeRow
+import com.ezfinance.app.platform.PlatformRuntime
 import com.ezfinance.app.data.repository.SharedHubV8Repository
 import com.ezfinance.app.data.sync.LocalSyncStore
 import com.ezfinance.app.domain.SharedHubLogic
@@ -249,6 +250,11 @@ fun SendNudgeSheet(
                         )
                         SharedHubV8Repository.saveNudge(row, personKey = personKey)
                             .onSuccess { saved ->
+                                if (!isPlaceholderOrOffline && !recipientPubKey.isNullOrBlank()) {
+                                    runCatching {
+                                        PlatformRuntime.backendOrNull()?.cloud?.sendNudgePush(saved, recipientPubKey)
+                                    }
+                                }
                                 Toast.makeText(context, "Nudge sent to $targetName", Toast.LENGTH_SHORT).show()
                                 onSent()
                                 onDismiss()

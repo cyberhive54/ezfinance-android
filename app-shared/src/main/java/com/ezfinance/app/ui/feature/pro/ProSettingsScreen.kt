@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.ezfinance.app.platform.PlatformRuntime
 import com.ezfinance.app.premium.PremiumRuntime
 import com.ezfinance.app.ui.common.AppleHeroCard
 import com.ezfinance.app.ui.common.AppleIconBadge
@@ -39,7 +40,7 @@ import com.ezfinance.app.ui.theme.LocalAppColors
  * Google Play (EZfinance) and the public GitHub releases page (Direct APK).
  */
 @Composable
-fun ProSettingsScreen(
+internal fun OssProSettingsScreen(
     @Suppress("UNUSED_PARAMETER") onOpenCloudSync: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -176,5 +177,18 @@ fun ProSettingsScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+fun ProSettingsScreen(
+    onOpenCloudSync: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    val paid = PlatformRuntime.backendOrNull()?.ui?.proSettingsScreen
+    if (paid != null) {
+        paid(onOpenCloudSync, modifier)
+    } else {
+        OssProSettingsScreen(onOpenCloudSync, modifier)
     }
 }

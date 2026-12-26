@@ -28,6 +28,8 @@ import com.ezfinance.app.ui.common.AppleIconBadge
 import com.ezfinance.app.ui.common.AppleListRow
 import com.ezfinance.app.ui.common.AppleSectionHeader
 import com.ezfinance.app.ui.common.AppleStatusPill
+import com.ezfinance.app.platform.PlatformRuntime
+import com.ezfinance.app.ui.common.EZButton
 import com.ezfinance.app.ui.common.Pressable
 import com.ezfinance.app.ui.common.ReceiptIcon
 import com.ezfinance.app.ui.common.ShieldIcon
@@ -42,7 +44,11 @@ private val FAQ_ITEMS = listOf(
 )
 
 @Composable
-fun HelpCentreScreen(modifier: Modifier = Modifier) {
+fun HelpCentreScreen(
+    onOpenSupportCentre: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    val online = PlatformRuntime.isOnlineAvailable()
     var expanded by remember { mutableStateOf<Int?>(0) }
     val colors = LocalAppColors.current
     SettingsList(modifier) {
@@ -64,7 +70,7 @@ fun HelpCentreScreen(modifier: Modifier = Modifier) {
                                 modifier = Modifier.weight(1f),
                             )
                             Text(
-                                if (expanded == index) "−" else "+",
+                                if (expanded == index) "-" else "+",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 6.dp),
@@ -82,21 +88,47 @@ fun HelpCentreScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
-        item { AppleSectionHeader(title = "Community") }
-        item {
-            AppleHeroCard(accentColor = colors.accent) {
-                Text(
-                    "EZfinance is open source",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "Report bugs, request features or read the source at github.com/cyberhive54/ezfinance-android. This offline edition never sends data anywhere.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        if (online) {
+            item { AppleSectionHeader(title = "Contact support") }
+            item {
+                AppleHeroCard(accentColor = colors.accent) {
+                    Text(
+                        "Support Centre",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Create a request, track replies in one thread, and attach a screenshot. Replies arrive in-app and as notifications.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    EZButton(
+                        text = "Open Support Centre",
+                        onClick = onOpenSupportCentre,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        } else {
+            item { AppleSectionHeader(title = "Community") }
+            item {
+                AppleHeroCard(accentColor = colors.accent) {
+                    Text(
+                        "EZfinance is open source",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Report bugs, request features or read the source at github.com/cyberhive54/ezfinance-android. This offline edition never sends data anywhere.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

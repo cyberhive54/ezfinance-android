@@ -21,10 +21,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ezfinance.app.R
+import com.ezfinance.app.platform.PlatformRuntime
 import com.ezfinance.app.ui.common.AppleStatusPill
 import com.ezfinance.app.ui.common.Pressable
 
-internal data class LicenceEntry(
+data class LicenceEntry(
     val name: String,
     val version: String,
     val spdx: String,
@@ -89,7 +90,10 @@ fun LicencesSettingsScreen(modifier: Modifier = Modifier) {
         }.getOrDefault("")
     }
     var expanded by remember { mutableStateOf<String?>(null) }
-    val entries = remember { LICENCE_ENTRIES.sortedBy { it.name.lowercase() } }
+    val entries = remember {
+        (PlatformRuntime.backendOrNull()?.licenceEntries ?: LICENCE_ENTRIES)
+            .sortedBy { it.name.lowercase() }
+    }
 
     SettingsList(modifier) {
         item {

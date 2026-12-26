@@ -69,6 +69,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ezfinance.app.R
+import com.ezfinance.app.platform.PlatformRuntime
 import com.ezfinance.app.ui.common.ChartIcon
 import com.ezfinance.app.ui.common.ClockIcon
 import com.ezfinance.app.ui.common.DownloadIcon
@@ -170,6 +171,7 @@ fun LeftSidebar(
         }
     }
 
+    val online = PlatformRuntime.isOnlineAvailable()
     val resolvedName = displayName.trim().ifBlank {
         userEmail?.substringBefore('@')?.takeIf { it.isNotBlank() } ?: "EZfinance Profile"
     }
@@ -396,7 +398,7 @@ fun LeftSidebar(
                                 .border(1.dp, cardBorder, RoundedCornerShape(14.dp))
                                 .applePressClickable(pressedScale = 0.985f) {
                                     onDismiss()
-                                    onNavigate(Routes.SETTINGS_PRO)
+                                    onNavigate(if (online) Routes.SETTINGS_ACCOUNT else Routes.SETTINGS_PRO)
                                 }
                                 .testTag("sidebar_storage_pill")
                                 .padding(horizontal = 12.dp, vertical = 9.dp),
@@ -421,7 +423,9 @@ fun LeftSidebar(
                                 Text(
                                     when {
                                         pendingSyncCount > 0 -> "$pendingSyncCount local changes queued"
-                                        else -> "Offline only - no account needed"
+                                        !online -> "Offline only - no account needed"
+                                        userEmail.isNullOrBlank() -> "Tap to sign in or manage sync"
+                                        else -> "Tap to manage local & Supabase sync"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = scheme.onSurfaceVariant,

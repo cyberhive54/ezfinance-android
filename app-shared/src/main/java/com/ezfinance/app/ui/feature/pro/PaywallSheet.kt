@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.ezfinance.app.platform.PlatformRuntime
 import com.ezfinance.app.premium.PremiumRuntime
 import com.ezfinance.app.ui.common.AppleIconBadge
 import com.ezfinance.app.ui.common.AppleSecondaryButton
@@ -40,7 +41,7 @@ import com.ezfinance.app.ui.theme.LocalAppColors
  * page (for the Direct build). Nothing is purchased inside this app.
  */
 @Composable
-fun PaywallSheet(
+internal fun OssPaywallSheet(
     request: PaywallRequest,
     onDismiss: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onOpenCloudSync: () -> Unit = {},
@@ -144,5 +145,21 @@ fun PaywallSheet(
                 )
             }
         }
+    }
+}
+
+@Composable
+fun PaywallSheet(
+    request: PaywallRequest,
+    onDismiss: () -> Unit,
+    onOpenCloudSync: () -> Unit = {},
+    onOpenProScreen: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    val paid = PlatformRuntime.backendOrNull()?.ui?.paywallSheet
+    if (paid != null) {
+        paid(request, onDismiss, onOpenCloudSync, onOpenProScreen, modifier)
+    } else {
+        OssPaywallSheet(request, onDismiss, onOpenCloudSync, onOpenProScreen, modifier)
     }
 }

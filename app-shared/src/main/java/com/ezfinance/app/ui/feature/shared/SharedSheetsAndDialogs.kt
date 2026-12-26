@@ -64,6 +64,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import com.ezfinance.app.platform.PlatformRuntime
 import com.ezfinance.app.data.sync.BackupManager
 import com.ezfinance.app.data.sync.GroupSyncMode
 import com.ezfinance.app.data.sync.LocalSyncStore
@@ -386,8 +387,33 @@ fun RelaysSheet(onDismiss: () -> Unit) {
                             error = "Please enter a valid secure web link (https://)"
                             return@EZButton
                         }
-                        error = "Online sync is not available in EZfinance Open. Offline groups need no server."
-                        feedback = null               },
+                        scope.launch {
+                            isTesting = true
+                            error = null
+                            feedback = null
+                            val cloud = PlatformRuntime.backendOrNull()?.cloud
+                            if (cloud == null) {
+                                error = "Online sync is not available in EZfinance Open. Offline groups need no server."
+                            } else {
+                                cloud.checkSyncServer(target).fold(
+                                    onSuccess = { ok ->
+                                        if (ok) {
+                                            LocalSyncStore.updatePrefs { it.copy(syncServerUrl = target) }
+                                            NostrRelayPool.syncAllLiveGroups()
+                                            feedback = "Connected! Syncing your online groups."
+                                            android.widget.Toast.makeText(context, "Sync is ready", android.widget.Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            error = "Could not connect right now. Check your internet and try again."
+                                        }
+                                    },
+                                    onFailure = { err ->
+                                        error = err.message ?: "Could not connect right now. Check your internet and try again."
+                                    },
+                                )
+                            }
+                            isTesting = false
+                        }
+                    },
                     modifier = Modifier.weight(1f).testTag("sync_server_test_button"),
                 )
             }

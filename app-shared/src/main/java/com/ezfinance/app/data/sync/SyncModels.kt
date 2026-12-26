@@ -1,12 +1,16 @@
 package com.ezfinance.app.data.sync
 
+import com.ezfinance.app.platform.PlatformRuntime
+
 import kotlinx.serialization.Serializable
 
 /** EZfinance Open is strictly offline: online sync endpoints are not bundled. */
-const val DEFAULT_CLOUDFLARE_SYNC_URL: String = ""
+val DEFAULT_CLOUDFLARE_SYNC_URL: String
+    get() = PlatformRuntime.backendOrNull()?.cloud?.defaultSyncServerUrl ?: ""
 
 /** No default relays in the offline edition; shared sync types stay compatible with paid data. */
-val DEFAULT_NOSTR_RELAYS: List<String> = emptyList()
+val DEFAULT_NOSTR_RELAYS: List<String>
+    get() = PlatformRuntime.backendOrNull()?.cloud?.defaultNostrRelays ?: emptyList()
 
 enum class GroupSyncMode(val key: String) {
     LOCAL("local"),

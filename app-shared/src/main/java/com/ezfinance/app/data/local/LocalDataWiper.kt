@@ -8,6 +8,7 @@ import com.ezfinance.app.data.capture.CapturePrefs
 import com.ezfinance.app.data.capture.CaptureQueue
 import com.ezfinance.app.data.munim.MunimStore
 import com.ezfinance.app.data.repository.RepoCache
+import com.ezfinance.app.platform.PlatformRuntime
 import com.ezfinance.app.ui.theme.ThemeStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -24,8 +25,10 @@ object LocalDataWiper {
     suspend fun wipeAllLocalData(context: Context) {
         val appContext = context.applicationContext
         withContext(Dispatchers.IO) {
+            runCatching { PlatformRuntime.backendOrNull()?.auth?.signOut() }
             runCatching { MunimStore(appContext).clearKey() }
             runCatching { OfflineRuntime.setStorageMode(StorageMode.OFFLINE_ONLY) }
+            runCatching { OfflineRuntime.clearCustomSupabaseConfig() }
             runCatching { OfflineRuntime.wipeAndReinit(appContext) }
             runCatching { PrivacyStore(appContext).clearAll() }
             runCatching { ThemeStore(appContext).clearAll() }

@@ -142,12 +142,12 @@ fun paywallFor(feature: Feature?): PaywallRequest = when (feature) {
     Feature.LOCAL_TRIP_PLANNER -> PaywallRequest(
         feature = feature,
         title = "Unlock Trip planner",
-        message = "Trip groups add date ranges, trip budgets and shared planning. Create a Trip group with Local Pro Lifetime or an active Cloud plan.",
+        message = "Trip groups add date ranges, trip budgets and shared planning. Create a Trip group with an active Pro plan or a yearly plan (which keeps local Pro features permanently).",
         benefits = listOf(
             "Trip groups with date ranges and budgets",
             "Works fully offline and local-first",
             "Existing trips stay viewable and exportable",
-            "Local Pro Lifetime unlocks it forever",
+            "Yearly plans keep local Pro features forever",
         ),
     )
     Feature.APP_ICONS -> PaywallRequest(
@@ -204,7 +204,7 @@ fun entitlementHeadline(access: EffectiveAccess, snapshot: TierSnapshot): String
     access.isCloudPro && access.isTrialing -> "Free trial"
     access.isCloudPro && access.inGrace -> "Pro - grace period"
     access.isCloudPro -> "EZfinance Pro"
-    access.localLifetime -> "Local Pro Lifetime"
+    access.localLifetime -> "Local Pro lifetime"
     access.status == EntitlementStatus.EXPIRED -> "Pro expired"
     else -> "Free plan"
 }
@@ -221,6 +221,7 @@ fun entitlementDetail(
         val providerNote = when (snapshot.provider) {
             BillingProvider.GOOGLE_PLAY -> "Google Play"
             BillingProvider.RAZORPAY -> "Razorpay"
+            BillingProvider.LICENSE_KEY -> "License key"
             else -> null
         }
         if (access.isTrialing) {
@@ -238,10 +239,10 @@ fun entitlementDetail(
             providerNote != null -> "Active · $providerNote"
             else -> "All Pro features unlocked"
         }
-        return if (access.localLifetime) "$base · Local Lifetime owned" else base
+        return if (access.localLifetime) "$base · Local Pro lifetime owned" else base
     }
     if (access.localLifetime) {
-        return "Local features unlocked forever · 10% off Cloud plans"
+        return "Local Pro features unlocked forever on this account"
     }
     if (access.status == EntitlementStatus.EXPIRED) {
         return "Free plan applies. Nothing was deleted - renew to restore Pro."

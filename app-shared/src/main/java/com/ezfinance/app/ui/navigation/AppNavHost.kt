@@ -171,6 +171,10 @@ import com.ezfinance.app.domain.tier.EntitlementRules
 import com.ezfinance.app.domain.tier.Feature
 import com.ezfinance.app.ui.feature.pro.LocalEffectiveAccess
 import com.ezfinance.app.ui.feature.pro.ProLockedFeature
+import com.ezfinance.app.platform.PlatformRuntime
+import com.ezfinance.app.ui.common.CloudIcon
+import com.ezfinance.app.ui.feature.auth.AuthScreen
+import com.ezfinance.app.ui.feature.auth.LocalAuthLauncher
 import com.ezfinance.app.ui.feature.pro.LocalEntitlement
 import com.ezfinance.app.ui.feature.pro.LocalPaywallLauncher
 import com.ezfinance.app.ui.feature.pro.LocalProScreenLauncher
@@ -309,8 +313,10 @@ private fun SettingsHeaderRow(
     backdrop: Backdrop,
     title: String,
     isRootSettings: Boolean,
+    hasUpdateAvailable: Boolean,
     onBack: () -> Unit,
     onOpenGuide: () -> Unit,
+    onOpenUpdates: () -> Unit,
 ) {
     Row(
         Modifier.fillMaxWidth().height(60.dp).padding(top = 6.dp),
@@ -350,6 +356,16 @@ private fun SettingsHeaderRow(
                     testTag = "settings_header_guide_pill",
                     onClick = onOpenGuide,
                 )
+                if (PlatformRuntime.isOnlineAvailable()) {
+                    SettingsHeaderPill(
+                        backdrop = backdrop,
+                        label = "Updates",
+                        icon = CloudIcon,
+                        accentDot = hasUpdateAvailable,
+                        testTag = "settings_header_updates_pill",
+                        onClick = onOpenUpdates,
+                    )
+                }
             }
         }
     }
@@ -423,20 +439,34 @@ fun AppNavHost(
     // Entitlement provider: safe Free default until the DataStore cache resolves;
     // receipts are account-bound so the signed-in user id is part of the resolution.
     val entitlementSnapshot by EntitlementSystem.snapshot.collectAsState()
-    // EZfinance Open is always the Free tier: no signed-in account can be passed in.
-    val effectiveAccess = remember(entitlementSnapshot) {
+    val platformSession by PlatformRuntime.authSession().collectAsState()
+    LaunchedEffect(platformSession?.userId) {
+        runCatching {
+            PlatformRuntime.backendOrNull()?.cloud?.onSessionChanged(
+                themeContext.applicationContext,
+                platformSession?.userId,
+            )
+        }
+    }
+    val effectiveAccess = remember(entitlementSnapshot, platformSession?.userId) {
         EntitlementRules.effective(
             snapshot = entitlementSnapshot,
             nowMs = System.currentTimeMillis(),
-            currentUserId = null,
+            currentUserId = platformSession?.userId ?: entitlementSnapshot.claims?.userId,
         )
     }
     // Render-only fallback: Pro palette/dock prefs are preserved in DataStore but
     // Forest + default dock are used while Free or lapsed.
     val themePrefs = (loadedThemePrefs ?: ThemePreferences()).forAccess(effectiveAccess.isPro)
     var paywallRequest by remember { mutableStateOf<PaywallRequest?>(null) }
+    val authLauncher = LocalAuthLauncher.current
     val settingsRepository = remember(themeContext) {
         SettingsRepository(themeContext, themeStore)
+    }
+    LaunchedEffect(Unit) {
+        if (com.ezfinance.app.data.local.OfflineRuntime.isCloudSyncActive()) {
+            settingsRepository.syncFromDatabase()
+        }
     }
     // PIN lock gate (Settings redesign): locked at cold start when enabled;
     // enabling mid-session counts as unlocked (the user just set it).
@@ -497,7 +527,7 @@ fun AppNavHost(
     var showGearMenu by remember { mutableStateOf(false) }
     var showSidebar by remember { mutableStateOf(false) }
     var showCustomizeHome by remember { mutableStateOf(false) }
-    val userEmail = remember(settingsRepository) { settingsRepository.currentEmail() }
+    val userEmail = platformSession?.email ?: settingsRepository.currentEmail()
     val dockMaterial = parseDockMaterial(themePrefs.dockMaterial)
     val dockShape = parseDockShape(themePrefs.dockShape)
     val puckStyle = parsePuckStyle(themePrefs.puckStyle)
@@ -610,8 +640,25 @@ fun AppNavHost(
                 val itemId = captureReviewItemId(uri)
                 navController.navigate(captureReviewRoute(itemId)) { launchSingleTop = true }
             }
-            DeepLinkTarget.SUPPORT,
-            DeepLinkTarget.NOTIFICATIONS -> navigateTo(Routes.SETTINGS_HELP)
+            DeepLinkTarget.SUPPORT -> {
+                if (PlatformRuntime.isOnlineAvailable()) {
+                    val threadId = supportThreadId(uri)
+                    if (threadId != null) {
+                        navController.navigate(supportThreadRoute(threadId)) { launchSingleTop = true }
+                    } else {
+                        navController.navigate(Routes.SETTINGS_SUPPORT) { launchSingleTop = true }
+                    }
+                } else {
+                    navigateTo(Routes.SETTINGS_HELP)
+                }
+            }
+            DeepLinkTarget.NOTIFICATIONS -> {
+                if (PlatformRuntime.isOnlineAvailable()) {
+                    navController.navigate(Routes.NOTIFICATIONS) { launchSingleTop = true }
+                } else {
+                    navigateTo(Routes.SETTINGS_HELP)
+                }
+            }
             DeepLinkTarget.HOME -> navigateTo(Routes.OVERVIEW)
             null -> Unit
         }
@@ -1161,10 +1208,13 @@ fun AppNavHost(
                         )
                     }
                     composable(Routes.SETTINGS_ACCOUNT) {
-                        ProSettingsScreen()
+                        val paidCloud = PlatformRuntime.backendOrNull()?.ui?.cloudSyncScreen
+                        if (paidCloud != null) paidCloud() else ProSettingsScreen()
                     }
                     composable(Routes.SETTINGS_PRO) {
-                        ProSettingsScreen()
+                        ProSettingsScreen(
+                            onOpenCloudSync = { authLauncher(AuthScreen.SIGN_IN) },
+                        )
                     }
                     composable(Routes.SETTINGS_PROFILE) {
                         ProfileSettingsScreen(
@@ -1173,8 +1223,8 @@ fun AppNavHost(
                                     ProfileRepository(),
                                     themeStore = themeStore,
                                     appContext = themeContext.applicationContext,
-                                    emailProvider = { "" },
-                                    signerConfigured = false,
+                                    emailProvider = { settingsRepository.currentEmail().orEmpty() },
+                                    signerConfigured = PlatformRuntime.backendOrNull()?.cloud?.signerBridge() != null,
                                 )
                             },
                         )
@@ -1198,12 +1248,35 @@ fun AppNavHost(
                         )
                     }
                     composable(Routes.SETTINGS_EXPORT_BACKUP) {
-                        ExportBackupScreen(
-                            onOpenImport = { navController.navigate(Routes.SETTINGS_IMPORT) },
-                            onWipedAllData = {
-                                navController.popBackStack(Routes.OVERVIEW, inclusive = false)
-                            },
-                        )
+                        var showLegacyExport by remember { mutableStateOf(false) }
+                        var showLegacySelfHosted by remember { mutableStateOf(false) }
+                        androidx.activity.compose.BackHandler(enabled = showLegacyExport || showLegacySelfHosted) {
+                            showLegacyExport = false
+                            showLegacySelfHosted = false
+                        }
+                        val paidUi = PlatformRuntime.backendOrNull()?.ui
+                        val backupScreen = paidUi?.backupAndSyncScreen
+                        when {
+                            showLegacySelfHosted -> paidUi?.cloudSyncScreen?.invoke()
+                            showLegacyExport -> ExportBackupScreen(
+                                onOpenImport = { navController.navigate(Routes.SETTINGS_IMPORT) },
+                                onWipedAllData = {
+                                    navController.popBackStack(Routes.OVERVIEW, inclusive = false)
+                                },
+                            )
+                            backupScreen != null -> backupScreen(
+                                { showLegacyExport = true },
+                                { showLegacySelfHosted = true },
+                                { navController.navigate(Routes.SETTINGS_ACCOUNT) { launchSingleTop = true } },
+                                Modifier,
+                            )
+                            else -> ExportBackupScreen(
+                                onOpenImport = { navController.navigate(Routes.SETTINGS_IMPORT) },
+                                onWipedAllData = {
+                                    navController.popBackStack(Routes.OVERVIEW, inclusive = false)
+                                },
+                            )
+                        }
                     }
                     composable(Routes.SETTINGS_PRIVACY) {
                         PrivacySettingsScreen()
@@ -1212,22 +1285,87 @@ fun AppNavHost(
                         PermissionsSettingsScreen()
                     }
                     composable(Routes.SETTINGS_HELP) {
-                        HelpCentreScreen()
+                        val paidUi = PlatformRuntime.backendOrNull()?.ui
+                        HelpCentreScreen(
+                            onOpenSupportCentre = {
+                                if (paidUi?.supportCenterScreen != null) {
+                                    navController.navigate(Routes.SETTINGS_SUPPORT) { launchSingleTop = true }
+                                }
+                            },
+                        )
                     }
                     composable(Routes.SETTINGS_REQUEST) {
-                        HelpCentreScreen()
+                        val supportCenter = PlatformRuntime.backendOrNull()?.ui?.supportCenterScreen
+                        if (supportCenter != null) {
+                            supportCenter(
+                                { threadId ->
+                                    navController.navigate(supportThreadRoute(threadId)) { launchSingleTop = true }
+                                },
+                                { authLauncher(AuthScreen.SIGN_IN) },
+                                true,
+                                "bug",
+                                Modifier,
+                            )
+                        } else {
+                            HelpCentreScreen()
+                        }
                     }
                     composable(Routes.SETTINGS_SUPPORT) {
-                        HelpCentreScreen()
+                        val supportCenter = PlatformRuntime.backendOrNull()?.ui?.supportCenterScreen
+                        if (supportCenter != null) {
+                            supportCenter(
+                                { threadId ->
+                                    navController.navigate(supportThreadRoute(threadId)) { launchSingleTop = true }
+                                },
+                                { authLauncher(AuthScreen.SIGN_IN) },
+                                false,
+                                "question",
+                                Modifier,
+                            )
+                        } else {
+                            HelpCentreScreen()
+                        }
                     }
                     composable(
                         route = Routes.SETTINGS_SUPPORT_THREAD,
                         arguments = listOf(navArgument("threadId") { type = NavType.StringType }),
-                    ) {
-                        HelpCentreScreen()
+                    ) { entry ->
+                        val supportThread = PlatformRuntime.backendOrNull()?.ui?.supportThreadScreen
+                        if (supportThread != null) {
+                            val raw = entry.arguments?.getString("threadId").orEmpty()
+                            val threadId = runCatching { java.net.URLDecoder.decode(raw, "UTF-8") }.getOrDefault(raw)
+                            supportThread(
+                                threadId,
+                                { authLauncher(AuthScreen.SIGN_IN) },
+                                Modifier,
+                            )
+                        } else {
+                            HelpCentreScreen()
+                        }
                     }
                     composable(Routes.NOTIFICATIONS) {
-                        HelpCentreScreen()
+                        val notifications = PlatformRuntime.backendOrNull()?.ui?.notificationsScreen
+                        if (notifications != null) {
+                            notifications(
+                                { threadId ->
+                                    navController.navigate(supportThreadRoute(threadId)) { launchSingleTop = true }
+                                },
+                                { navigateTo(Routes.OVERVIEW) },
+                                { navigateTo(Routes.INBOX) },
+                                { authLauncher(AuthScreen.SIGN_IN) },
+                                Modifier,
+                            )
+                        } else {
+                            HelpCentreScreen()
+                        }
+                    }
+                    composable(Routes.SETTINGS_UPDATES) {
+                        val updates = PlatformRuntime.backendOrNull()?.ui?.updatesScreen
+                        if (updates != null) {
+                            updates(Modifier)
+                        } else {
+                            HelpCentreScreen()
+                        }
                     }
                     composable(Routes.SETTINGS_ABOUT) {
                         AboutScreen(
@@ -1248,12 +1386,35 @@ fun AppNavHost(
                         DockSettingsScreen(viewModel { SettingsViewModel(settingsRepository) })
                     }
                     composable(Routes.SETTINGS_CLOUD_SYNC) {
-                        ExportBackupScreen(
-                            onOpenImport = { navController.navigate(Routes.SETTINGS_IMPORT) },
-                            onWipedAllData = {
-                                navController.popBackStack(Routes.OVERVIEW, inclusive = false)
-                            },
-                        )
+                        var showLegacyExport by remember { mutableStateOf(false) }
+                        var showLegacySelfHosted by remember { mutableStateOf(false) }
+                        androidx.activity.compose.BackHandler(enabled = showLegacyExport || showLegacySelfHosted) {
+                            showLegacyExport = false
+                            showLegacySelfHosted = false
+                        }
+                        val paidUi = PlatformRuntime.backendOrNull()?.ui
+                        val backupScreen = paidUi?.backupAndSyncScreen
+                        when {
+                            showLegacySelfHosted -> paidUi?.cloudSyncScreen?.invoke()
+                            showLegacyExport -> ExportBackupScreen(
+                                onOpenImport = { navController.navigate(Routes.SETTINGS_IMPORT) },
+                                onWipedAllData = {
+                                    navController.popBackStack(Routes.OVERVIEW, inclusive = false)
+                                },
+                            )
+                            backupScreen != null -> backupScreen(
+                                { showLegacyExport = true },
+                                { showLegacySelfHosted = true },
+                                { navController.navigate(Routes.SETTINGS_ACCOUNT) { launchSingleTop = true } },
+                                Modifier,
+                            )
+                            else -> ExportBackupScreen(
+                                onOpenImport = { navController.navigate(Routes.SETTINGS_IMPORT) },
+                                onWipedAllData = {
+                                    navController.popBackStack(Routes.OVERVIEW, inclusive = false)
+                                },
+                            )
+                        }
                     }
                     composable(Routes.SETTINGS_CATEGORIES) {
                         CategoriesSettingsScreen(viewModel { TaxonomyViewModel() })
@@ -1335,10 +1496,10 @@ fun AppNavHost(
                                     viewModel = viewModel {
                                         BillsViewModel(
                                             BillsRepository(
-                                                signer = HttpSignerBridge(BuildConfig.ATTACHMENTS_SIGNER_URL, signerHosts()),
+                                                signer = (PlatformRuntime.backendOrNull()?.cloud?.signerBridge() ?: HttpSignerBridge(BuildConfig.ATTACHMENTS_SIGNER_URL, signerHosts())),
                                             ),
                                             ContactsRepository(
-                                                signer = HttpSignerBridge(BuildConfig.ATTACHMENTS_SIGNER_URL, signerHosts()),
+                                                signer = (PlatformRuntime.backendOrNull()?.cloud?.signerBridge() ?: HttpSignerBridge(BuildConfig.ATTACHMENTS_SIGNER_URL, signerHosts())),
                                             ),
                                         )
                                     },
@@ -1410,10 +1571,10 @@ fun AppNavHost(
                             viewModel = viewModel {
                                 BillsViewModel(
                                     BillsRepository(
-                                        signer = HttpSignerBridge(BuildConfig.ATTACHMENTS_SIGNER_URL, signerHosts()),
+                                        signer = (PlatformRuntime.backendOrNull()?.cloud?.signerBridge() ?: HttpSignerBridge(BuildConfig.ATTACHMENTS_SIGNER_URL, signerHosts())),
                                     ),
                                     ContactsRepository(
-                                        signer = HttpSignerBridge(BuildConfig.ATTACHMENTS_SIGNER_URL, signerHosts()),
+                                        signer = (PlatformRuntime.backendOrNull()?.cloud?.signerBridge() ?: HttpSignerBridge(BuildConfig.ATTACHMENTS_SIGNER_URL, signerHosts())),
                                     ),
                                 )
                             },
@@ -1450,8 +1611,10 @@ fun AppNavHost(
                     backdrop = glassBackdrop,
                     title = Routes.label(current),
                     isRootSettings = current == Routes.SETTINGS,
+                    hasUpdateAvailable = PlatformRuntime.backendOrNull()?.ui?.hasUpdateAvailable() == true,
                     onBack = { if (!navController.popBackStack()) navigateTo(Routes.OVERVIEW) },
                     onOpenGuide = { navController.navigate(Routes.SETTINGS_GUIDE) { launchSingleTop = true } },
+                    onOpenUpdates = { navController.navigate(Routes.SETTINGS_UPDATES) { launchSingleTop = true } },
                 )
             } else {
                 Row(
@@ -1668,9 +1831,18 @@ fun AppNavHost(
                     showGearMenu = false
                     navigateTo(Routes.SETTINGS_MUNIM)
                 },
+                onSignOut = {
+                    showGearMenu = false
+                    navScope.launch { settingsRepository.signOut() }
+                },
+                signedIn = platformSession != null,
                 onSignIn = {
                     showGearMenu = false
-                    navController.navigate(Routes.SETTINGS_PRO) { launchSingleTop = true }
+                    if (PlatformRuntime.isOnlineAvailable()) {
+                        authLauncher(AuthScreen.SIGN_IN)
+                    } else {
+                        navController.navigate(Routes.SETTINGS_PRO) { launchSingleTop = true }
+                    }
                 },
                 onDismiss = { showGearMenu = false },
             )
@@ -1704,8 +1876,8 @@ fun AppNavHost(
                 userEmail = userEmail,
                 displayName = themePrefs.displayName,
                 localAvatarPath = themePrefs.localAvatarPath,
-                storageStatusLabel = "Saved on your phone",
-                isCloudConnected = false,
+                storageStatusLabel = if (com.ezfinance.app.data.local.OfflineRuntime.isCloudSyncActive()) "Cloud sync active" else "Saved on your phone",
+                isCloudConnected = com.ezfinance.app.data.local.OfflineRuntime.isCloudSyncActive(),
                 pendingSyncCount = localStats.pendingSyncCount,
                 currentMode = themePrefs.mode,
                 onSelectMode = { mode -> navScope.launch { settingsRepository.setMode(mode) } },
@@ -1913,7 +2085,18 @@ fun AppNavHost(
         PaywallSheet(
             request = request,
             onDismiss = { paywallRequest = null },
+            onOpenCloudSync = {
+                paywallRequest = null
+                authLauncher(AuthScreen.SIGN_IN)
+            },
+            onOpenProScreen = {
+                paywallRequest = null
+                navController.navigate(Routes.SETTINGS_PRO) { launchSingleTop = true }
+            },
         )
+    }
+    PlatformRuntime.backendOrNull()?.ui?.updateOverlays?.invoke(glassBackdrop) {
+        navController.navigate(Routes.SETTINGS_UPDATES) { launchSingleTop = true }
     }
     }
 }

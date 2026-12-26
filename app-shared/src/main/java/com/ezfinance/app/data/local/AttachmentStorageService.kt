@@ -5,6 +5,7 @@ import android.net.Uri
 import android.webkit.MimeTypeMap
 import com.ezfinance.app.data.model.AttachmentRow
 import com.ezfinance.app.data.model.LocalAttachmentStateRow
+import com.ezfinance.app.platform.PlatformRuntime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -65,6 +66,11 @@ object AttachmentStorageService {
         }
     }
 
+    suspend fun uploadPendingMedia(
+        engine: LocalFinanceEngine,
+        userId: String,
+    ): Int = PlatformRuntime.backendOrNull()?.cloud?.uploadPendingAttachments(engine, userId) ?: 0
+
     suspend fun resolveDisplayPathOrUrl(
         attachment: AttachmentRow,
         localState: LocalAttachmentStateRow?,
@@ -75,7 +81,11 @@ object AttachmentStorageService {
             val candidate = File(path.removePrefix("file://"))
             if (candidate.exists()) return@withContext candidate.absolutePath
         }
-        null
+        val cloud = PlatformRuntime.backendOrNull()?.cloud
+        if (cloud != null && attachment.objectPath?.isNotBlank() == true) {
+            cloud.resolveCloudAttachment(attachment)?.takeIf { it.isNotBlank() }?.let { return@withContext it }
+        }
+        attachment.url?.takeIf { it.startsWith("https://") }
     }
 }
 

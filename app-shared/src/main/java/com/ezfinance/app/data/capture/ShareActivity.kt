@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
 import com.ezfinance.app.MainActivity
+import com.ezfinance.app.platform.PlatformRuntime
 import com.ezfinance.app.data.repository.CaptureRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -31,20 +32,26 @@ class ShareActivity : ComponentActivity() {
             com.ezfinance.app.data.local.OfflineRuntime.init(applicationContext)
             val copied = withContext(Dispatchers.IO) { copyToSharedCache(uri) }
             if (copied != null) {
-                runCatching {
-                    val bitmap = ScanImageIO.decodeNormalizedFile(copied)
-                        ?: error("Could not read the shared image")
-                    processScanBitmap(
-                        context = applicationContext,
-                        capture = CaptureRepository(),
-                        fullBitmap = bitmap,
-                        takenAtMs = System.currentTimeMillis(),
-                    ).getOrThrow()
-                    copied.delete()
+                val cloud = PlatformRuntime.backendOrNull()?.cloud
+                val canStage = !com.ezfinance.app.data.local.OfflineRuntime.isCloudModeEnabled() ||
+                    (cloud?.canStageShare() ?: false)
+                if (canStage) {
+                    runCatching {
+                        val bitmap = ScanImageIO.decodeNormalizedFile(copied)
+                            ?: error("Could not read the shared image")
+                        processScanBitmap(
+                            context = applicationContext,
+                            capture = CaptureRepository(),
+                            fullBitmap = bitmap,
+                            takenAtMs = System.currentTimeMillis(),
+                        ).getOrThrow()
+                        copied.delete()
+                    }
                 }
             }
+            val targetActivity = PlatformRuntime.backendOrNull()?.mainActivityClass() ?: MainActivity::class.java
             startActivity(
-                Intent(this@ShareActivity, MainActivity::class.java).apply {
+                Intent(this@ShareActivity, targetActivity).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                     putExtra(EXTRA_OPEN_INBOX, true)
                 },

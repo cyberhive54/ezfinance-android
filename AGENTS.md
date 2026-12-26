@@ -15,6 +15,8 @@ Read first:
 
 ## Hard rules
 
+- This repo is the **single source of truth** for all shared/local/free Android UI and logic (`:app-shared`, `:premium:api`, `:core:ocr-api`). Private paid builds consume it as `android-open`; never fork shared screens into private modules.
+- Paid/online behavior is injected only through `com.ezfinance.app.platform.PlatformRuntime` and `premium:api` `PremiumRuntime` contracts; OSS installs no online backend and stays offline/Free.
 - Keep `:app-oss` strictly offline: **no `android.permission.INTERNET`**.
 - No Firebase/FCM, Google Play Services, ML Kit, Play Billing, Supabase, Ktor, OkHttp or other network/proprietary SDKs in OSS runtime dependencies.
 - Open OCR uses `tess-two` + bundled Tesseract `eng.traineddata`; do not reintroduce ML Kit.

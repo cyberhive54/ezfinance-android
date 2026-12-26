@@ -1,6 +1,7 @@
 package com.ezfinance.app.data.repository
 
 import com.ezfinance.app.data.local.OfflineRuntime
+import com.ezfinance.app.platform.PlatformRuntime
 import com.ezfinance.app.data.model.ProfileRow
 import com.ezfinance.app.data.model.ProfileUpdate
 import java.time.Instant
@@ -12,7 +13,7 @@ fun validateProfileName(name: String): String? = when {
     else -> null
 }
 
-/** Seam for JVM tests; the OSS datasource is local-only. */
+/** Seam for JVM tests; the real source runs entirely under the signed-in RLS session. */
 interface ProfileDataSource {
     suspend fun fetchProfile(userId: String): ProfileRow
     suspend fun updateProfile(userId: String, update: ProfileUpdate): ProfileRow
@@ -42,26 +43,81 @@ class LocalProfileDataSource : ProfileDataSource {
 }
 
 class ProfileRepository(
-    private val source: ProfileDataSource = LocalProfileDataSource(),
-    /** Remote photo upload is a paid/online feature; null in EZfinance Open. */
+    private val source: ProfileDataSource =
+        PlatformRuntime.backendOrNull()?.cloud?.profileDataSource() ?: LocalProfileDataSource(),
+    /** Server-signed Cloudinary upload (module "profile"); null = not configured. */
     private val photoUploader: (suspend (bytes: ByteArray, mime: String) -> Result<String>)? = null,
     private val userIdProvider: () -> String = {
-        if (OfflineRuntime.isInitialized) OfflineRuntime.activeUserId() else "local"
+        if (OfflineRuntime.isInitialized) OfflineRuntime.activeUserId()
+        else error("Sign in to edit your profile")
     },
     private val nowProvider: () -> String = { Instant.now().toString() },
 ) {
-    suspend fun load(): Result<ProfileRow> = runCatching {
-        val userId = userIdProvider()
-        source.fetchProfile(userId)
+    private val offlineLocalMode: Boolean
+        get() = source !is LocalProfileDataSource &&
+            OfflineRuntime.isInitialized &&
+            !OfflineRuntime.isCloudSyncActive()
+
+    private fun localRow(userId: String): ProfileRow =
+        cache[userId] ?: ProfileRow(id = userId).also { cache[userId] = it }
+
+    private suspend fun fetchOrFallback(userId: String): ProfileRow {
+        if (offlineLocalMode) return localRow(userId)
+        return runCatching { source.fetchProfile(userId) }.getOrElse { error ->
+            cache[userId] ?: if (OfflineRuntime.isInitialized && !OfflineRuntime.isCloudSyncActive()) {
+                localRow(userId)
+            } else {
+                throw error
+            }
+        }.also { cache[userId] = it }
     }
 
-    /** Name only; timezone/locale/avatar are preserved from the stored row. */
+    private suspend fun persist(userId: String, current: ProfileRow, update: ProfileUpdate): ProfileRow {
+        if (offlineLocalMode) {
+            val local = ProfileRow(
+                id = userId,
+                fullName = update.fullName,
+                avatarUrl = update.avatarUrl,
+                defaultCurrency = current.defaultCurrency,
+                locale = update.locale,
+                timezone = update.timezone,
+                updatedAt = update.updatedAt,
+            )
+            cache[userId] = local
+            return local
+        }
+        return runCatching { source.updateProfile(userId, update) }.getOrElse { error ->
+            if (OfflineRuntime.isInitialized && !OfflineRuntime.isCloudSyncActive()) {
+                val local = ProfileRow(
+                    id = userId,
+                    fullName = update.fullName,
+                    avatarUrl = update.avatarUrl,
+                    defaultCurrency = current.defaultCurrency,
+                    locale = update.locale,
+                    timezone = update.timezone,
+                    updatedAt = update.updatedAt,
+                )
+                cache[userId] = local
+                local
+            } else {
+                throw error
+            }
+        }.also { cache[userId] = it }
+    }
+
+    suspend fun load(): Result<ProfileRow> = runCatching {
+        val userId = userIdProvider()
+        fetchOrFallback(userId)
+    }
+
+    /** Name only; timezone/locale/avatar are preserved from the stored row (web parity). */
     suspend fun saveName(name: String): Result<ProfileRow> = runCatching {
         validateProfileName(name)?.let { error(it) }
         val userId = userIdProvider()
-        val current = source.fetchProfile(userId)
-        source.updateProfile(
+        val current = fetchOrFallback(userId)
+        persist(
             userId,
+            current,
             ProfileUpdate(
                 fullName = name.trim(),
                 timezone = current.timezone,
@@ -75,9 +131,10 @@ class ProfileRepository(
     /** Clears the avatar, keeping name/timezone/locale from the stored row. */
     suspend fun removePhoto(): Result<ProfileRow> = runCatching {
         val userId = userIdProvider()
-        val current = source.fetchProfile(userId)
-        source.updateProfile(
+        val current = fetchOrFallback(userId)
+        persist(
             userId,
+            current,
             ProfileUpdate(
                 fullName = current.fullName,
                 timezone = current.timezone,
@@ -89,13 +146,14 @@ class ProfileRepository(
     }
 
     suspend fun uploadPhoto(bytes: ByteArray, mime: String): Result<ProfileRow> = runCatching {
-        val uploader = photoUploader
-            ?: error("Online photo upload is not available in EZfinance Open.")
-        val url = uploader(bytes, mime).getOrThrow()
+        val url = photoUploader?.invoke(bytes, mime)?.getOrThrow()
+            ?: PlatformRuntime.backendOrNull()?.cloud?.uploadProfilePhoto(bytes, mime)?.getOrThrow()
+            ?: error("Photo upload is not configured on this device yet.")
         val userId = userIdProvider()
-        val current = source.fetchProfile(userId)
-        source.updateProfile(
+        val current = fetchOrFallback(userId)
+        persist(
             userId,
+            current,
             ProfileUpdate(
                 fullName = current.fullName,
                 timezone = current.timezone,
@@ -104,5 +162,10 @@ class ProfileRepository(
                 updatedAt = nowProvider(),
             ),
         )
+    }
+
+    companion object {
+        /** Process-wide offline cache so the profile summary and editor share the last known row. */
+        private val cache = ConcurrentHashMap<String, ProfileRow>()
     }
 }

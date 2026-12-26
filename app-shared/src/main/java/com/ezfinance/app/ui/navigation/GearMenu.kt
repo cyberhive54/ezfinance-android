@@ -1,5 +1,7 @@
 package com.ezfinance.app.ui.navigation
 
+import com.ezfinance.app.platform.PlatformRuntime
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -77,7 +79,7 @@ import com.kyant.backdrop.highlight.HighlightStyle
 /**
  * Long-press gear popup: frosted glass quick-settings sheet (light frosted in light mode,
  * dark frosted in dark/AMOLED mode) with properly grouped Appearance, Workspace & Modes,
- * Assistant & Security (including immediate Lock now when PIN lock is enabled), and a Get Pro shortcut.
+ * Assistant & Security (including immediate Lock now when PIN lock is enabled), and Account controls.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -100,11 +102,14 @@ fun GearMenu(
     onOpenPrivacy: () -> Unit,
     onToggleMunim: (Boolean) -> Unit,
     onOpenMunimSettings: () -> Unit,
+    onSignOut: () -> Unit = {},
     onDismiss: () -> Unit,
+    signedIn: Boolean = PlatformRuntime.currentUser() != null,
     onSignIn: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val sound = rememberFeedbackSound()
+    val online = PlatformRuntime.isOnlineAvailable()
     val scheme = MaterialTheme.colorScheme
     val colors = LocalAppColors.current
     val glassPrefs = LocalGlassPrefs.current
@@ -495,23 +500,59 @@ fun GearMenu(
 
             Spacer(Modifier.height(10.dp))
             FrostedGroupCard(fill = groupFill, border = groupBorder) {
-                Pressable(
-                    onClick = onSignIn,
-                    modifier = Modifier.testTag("gear_menu_get_pro"),
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 44.dp),
-                        contentAlignment = Alignment.Center,
+                if (!online) {
+                    Pressable(
+                        onClick = onSignIn,
+                        modifier = Modifier.testTag("gear_menu_get_pro"),
                     ) {
-                        Text(
-                            "Get EZfinance Pro",
-                            fontSize = 15.sp,
-                            lineHeight = 19.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.accentStrong,
-                        )
+                        Box(
+                            Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                "Get EZfinance Pro",
+                                fontSize = 15.sp,
+                                lineHeight = 19.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.accentStrong,
+                            )
+                        }
+                    }
+                } else if (signedIn) {
+                    Pressable(
+                        onClick = onSignOut,
+                        modifier = Modifier.testTag("gear_menu_sign_out"),
+                    ) {
+                        Box(
+                            Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                "Sign out",
+                                fontSize = 15.sp,
+                                lineHeight = 19.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = scheme.error,
+                            )
+                        }
+                    }
+                } else {
+                    Pressable(
+                        onClick = onSignIn,
+                        modifier = Modifier.testTag("gear_menu_sign_in"),
+                    ) {
+                        Box(
+                            Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                "Sign in or create account",
+                                fontSize = 15.sp,
+                                lineHeight = 19.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.accentStrong,
+                            )
+                        }
                     }
                 }
             }

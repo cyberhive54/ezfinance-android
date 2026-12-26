@@ -347,7 +347,7 @@ object BackupManager {
     }
 
     /** Safely reads zip bytes with strict entry count, size, and path-traversal guards. */
-    internal fun safeUnzip(zipBytes: ByteArray): Map<String, ByteArray> {
+    fun safeUnzip(zipBytes: ByteArray): Map<String, ByteArray> {
         require(zipBytes.size.toLong() <= MAX_TOTAL_BYTES) { "Archive exceeds maximum allowed size" }
         val result = LinkedHashMap<String, ByteArray>()
         var totalBytes = 0L

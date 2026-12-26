@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.ezfinance.app.data.local.OfflineRuntime
+import com.ezfinance.app.platform.PlatformRuntime
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -344,8 +345,9 @@ class MunimAuditRepository(
 
     private suspend fun syncRemote(ownerId: String, entry: MunimAuditEntry): Boolean {
         remoteSync?.let { return runCatching { it(ownerId, entry) }.getOrDefault(false) }
-        // EZfinance Open is offline-only: local encrypted audit is the source of truth.
-        return false
+        val cloud = PlatformRuntime.backendOrNull()?.cloud ?: return false
+        if (!OfflineRuntime.isCloudSyncActive()) return false
+        return runCatching { cloud.saveAiAudit(ownerId, entry) }.getOrDefault(false)
     }
 
     private companion object {

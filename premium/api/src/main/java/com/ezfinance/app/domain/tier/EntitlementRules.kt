@@ -10,15 +10,9 @@ const val GRACE_PERIOD_MS: Long = 7L * 24L * 60L * 60L * 1000L
 /** Self-serve trial length. Server-enforced once per verified email. */
 const val TRIAL_PERIOD_MS: Long = 7L * 24L * 60L * 60L * 1000L
 
-/** Permanent Local Pro Lifetime Cloud discount. */
-const val LOCAL_LIFETIME_CLOUD_DISCOUNT_PCT: Int = 10
-
-/** Local Pro Lifetime one-time price (INR, inclusive of taxes). */
-const val LOCAL_LIFETIME_PRICE_INR: Int = 199
-
 /** Resolved access for the current moment and signed-in account. */
 data class EffectiveAccess(
-    /** Local feature access: Local Pro Lifetime OR active Cloud (trial/active/grace). */
+    /** Local feature access: local Pro lifetime OR active Cloud (trial/active/grace). */
     val isPro: Boolean,
     val inGrace: Boolean,
     val isTrialing: Boolean,
@@ -27,9 +21,9 @@ data class EffectiveAccess(
     val attachmentBytesUsed: Long = 0L,
     /** Cloud/server features (sync, storage, Pro online groups, online trips). */
     val isCloudPro: Boolean = isPro,
-    /** One-time Local Pro Lifetime owned (never expires, independent of Cloud). */
+    /** Local Pro lifetime owned (never expires, independent of Cloud). */
     val localLifetime: Boolean = false,
-    /** 10 when Local Pro Lifetime is owned, otherwise 0. */
+    /** Receipt cloud discount (legacy field; always 0 now). */
     val cloudDiscountPct: Int = 0,
 ) {
     fun canUse(feature: Feature): Boolean =
@@ -66,9 +60,9 @@ object EntitlementRules {
      *
      * - Cloud: `tier == PRO`, status ACTIVE/TRIALING/GRACE, within `end + 7 days`
      *   (trial end caps period end when earlier).
-     * - Local Lifetime: `claims.localLifetime` forever, even when Cloud has lapsed.
+     * - Local Pro lifetime: `claims.localProLifetime` (or legacy `localLifetime`) forever, even when Cloud has lapsed.
      * - Missing/tampered/expired-session/mismatched receipts resolve to Free.
-     * - Local Pro Lifetime never unlocks Cloud-only features (`isCloudPro` stays false).
+     * - Local Pro lifetime never unlocks Cloud-only features (`isCloudPro` stays false).
      */
     fun effective(
         snapshot: TierSnapshot?,
@@ -81,12 +75,9 @@ object EntitlementRules {
         val claims: ReceiptClaims = snapshot.claims ?: return EffectiveAccess.Free
         if (claims.userId != currentUserId) return EffectiveAccess.Free
 
-        val localLifetime = claims.localLifetime
-        val discount = if (localLifetime) {
-            maxOf(claims.cloudDiscountPct, LOCAL_LIFETIME_CLOUD_DISCOUNT_PCT)
-        } else {
-            claims.cloudDiscountPct.coerceIn(0, 100)
-        }
+        val localLifetime = claims.localLifetime || claims.localProLifetime
+        // Legacy lifetime discount was retired; receipt cloudDiscountPct is authoritative (normally 0).
+        val discount = claims.cloudDiscountPct.coerceIn(0, 100)
         val attachmentLimit = claims.attachmentLimitMb.coerceAtLeast(0)
         val attachmentUsed = claims.attachmentBytesUsed.coerceAtLeast(0)
 

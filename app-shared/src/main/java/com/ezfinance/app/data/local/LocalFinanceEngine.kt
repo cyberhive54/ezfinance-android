@@ -333,7 +333,7 @@ interface LocalFinanceEngine {
     suspend fun upsertSharedCommentFromCloud(row: SharedCommentRow)
 }
 
-internal val localSyncJson = Json {
+val localSyncJson = Json {
     ignoreUnknownKeys = true
     encodeDefaults = true
 }

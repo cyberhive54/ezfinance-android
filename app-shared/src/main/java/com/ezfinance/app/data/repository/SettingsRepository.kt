@@ -7,6 +7,8 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
 import com.ezfinance.app.data.AuthOutcome
+import com.ezfinance.app.data.local.OfflineRuntime
+import com.ezfinance.app.platform.PlatformRuntime
 import com.ezfinance.app.data.model.SettingsFormatPatch
 import com.ezfinance.app.data.model.SettingsNotificationsPatch
 import com.ezfinance.app.data.model.SettingsRow
@@ -148,8 +150,12 @@ private object NotificationKeys {
 class SettingsRepository(
     private val context: Context,
     private val themeStore: ThemeStore,
-    private val db: SettingsDbDataSource? = null,
-    private val userIdProvider: () -> String? = { null },
+    private val db: SettingsDbDataSource? =
+        PlatformRuntime.backendOrNull()?.cloud?.settingsDbDataSource(),
+    private val userIdProvider: () -> String? = {
+        if (OfflineRuntime.isInitialized && !OfflineRuntime.isCloudSyncActive()) null
+        else PlatformRuntime.currentUserId()
+    },
     private val nowProvider: () -> String = { Instant.now().toString() },
 ) {
     val themePreferences: Flow<ThemePreferences> = themeStore.preferences
@@ -305,24 +311,39 @@ class SettingsRepository(
         context.notificationDataStore.edit { it[key] = enabled }
     }
 
-    /** EZfinance Open has no accounts or online password controls. */
-    suspend fun changePassword(current: String, next: String, confirm: String): AuthOutcome<Unit> =
-        AuthOutcome.Failure(
-            com.ezfinance.app.data.AuthFailure.NOT_CONFIGURED,
-            "Accounts are not part of EZfinance Open.",
-        )
+    /** Verify the current password first, then update through the installed platform auth. */
+    suspend fun changePassword(current: String, next: String, confirm: String): AuthOutcome<Unit> {
+        validatePasswordChange(current, next, confirm)?.let { return AuthOutcome.Failure(
+            com.ezfinance.app.data.AuthFailure.INVALID_INPUT,
+            it,
+        ) }
+        val auth = PlatformRuntime.backendOrNull()?.auth
+            ?: return AuthOutcome.Failure(
+                com.ezfinance.app.data.AuthFailure.NOT_CONFIGURED,
+                "Accounts are not part of EZfinance Open.",
+            )
+        return auth.changePassword(current, next)
+    }
 
-    fun currentEmail(): String? = null
+    fun currentEmail(): String? = PlatformRuntime.currentUser()?.email
 
     suspend fun sendPasswordReset(email: String): AuthOutcome<Unit> =
-        AuthOutcome.Failure(
-            com.ezfinance.app.data.AuthFailure.NOT_CONFIGURED,
-            "Accounts are not part of EZfinance Open.",
-        )
+        PlatformRuntime.backendOrNull()?.auth?.sendPasswordReset(email)
+            ?: AuthOutcome.Failure(
+                com.ezfinance.app.data.AuthFailure.NOT_CONFIGURED,
+                "Accounts are not part of EZfinance Open.",
+            )
 
-    suspend fun signOut(): AuthOutcome<Unit> =
-        AuthOutcome.Failure(
-            com.ezfinance.app.data.AuthFailure.NOT_CONFIGURED,
-            "Accounts are not part of EZfinance Open.",
-        )
+    suspend fun signOut(): AuthOutcome<Unit> {
+        val auth = PlatformRuntime.backendOrNull()?.auth
+            ?: return AuthOutcome.Failure(
+                com.ezfinance.app.data.AuthFailure.NOT_CONFIGURED,
+                "Accounts are not part of EZfinance Open.",
+            )
+        // BYOK key never outlives the session (threat model 5.5).
+        runCatching { com.ezfinance.app.data.munim.MunimStore(context).clearKey() }
+        // Receipt is account-bound: signing out always clears the cached entitlement.
+        runCatching { com.ezfinance.app.data.entitlement.EntitlementSystem.onSignedOut() }
+        return auth.signOut()
+    }
 }

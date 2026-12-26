@@ -1,6 +1,7 @@
 package com.ezfinance.app.data.entitlement
 
 import com.ezfinance.app.data.sync.LocalSyncStore
+import com.ezfinance.app.platform.PlatformRuntime
 import com.ezfinance.app.domain.tier.OnlineGroupLimits
 
 /** Pure online-group quota rule: Free logged-in accounts get 2 online groups; Cloud gets 20. */
@@ -40,19 +41,14 @@ data class OnlineGroupGate(
     val allowed: Boolean get() = blockReason == null
 }
 
-/**
- * Client-side gate for creating/joining/enabling online groups.
- *
- * EZfinance Open has no accounts and no online sync, so online groups always require
- * the paid cloud app. Local/offline groups are unlimited and do not pass through here.
- */
-@Suppress("UNUSED_PARAMETER")
+/** Client-side gate for creating/joining/enabling online groups (server Worker adds quota too). */
 fun currentOnlineGroupGate(alreadyOnline: Boolean = false): OnlineGroupGate {
     val onlineCount = runCatching { LocalSyncStore.allProfiles().size }.getOrDefault(0)
+    val access = EntitlementSystem.effective()
     return OnlineGroupGate(
-        signedIn = false,
-        isCloudPro = false,
+        signedIn = PlatformRuntime.currentUser() != null,
+        isCloudPro = access.isCloudPro,
         onlineCount = onlineCount,
-        alreadyOnline = false,
+        alreadyOnline = alreadyOnline,
     )
 }

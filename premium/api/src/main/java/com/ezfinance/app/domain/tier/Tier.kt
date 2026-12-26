@@ -11,7 +11,7 @@ enum class Tier { FREE, PRO }
 enum class EntitlementStatus { NONE, ACTIVE, TRIALING, GRACE, EXPIRED }
 
 /**
- * Paid capabilities. Local features require local Pro (`localLifetime || cloudPro`);
+ * Paid capabilities. Local features require local Pro (`localProLifetime || cloudPro`);
  * Cloud features require an active Cloud entitlement (trial/active/grace).
  * Everything not listed here is never gated: transactions, wallets, budgets, goals, bills,
  * subscriptions, offline groups, Splits people/ledger, Munim AI, AutoCapture, privacy/PIN,

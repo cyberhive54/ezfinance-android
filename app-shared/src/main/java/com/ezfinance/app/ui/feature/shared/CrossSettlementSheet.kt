@@ -402,7 +402,7 @@ fun CrossSettlementSheet(
  * Greedy allocation strictly restricted to buckets matching [targetCurrency] so
  * different currency minor units are never mixed.
  */
-internal fun allocateCrossBucketsSameCurrency(
+fun allocateCrossBucketsSameCurrency(
     buckets: List<CrossDebtBucket>,
     targetMinor: Long,
     targetCurrency: String,

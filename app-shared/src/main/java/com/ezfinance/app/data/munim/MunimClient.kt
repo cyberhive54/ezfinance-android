@@ -1,6 +1,7 @@
 package com.ezfinance.app.data.munim
 
 import kotlinx.coroutines.CoroutineDispatcher
+import com.ezfinance.app.platform.PlatformRuntime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -252,7 +253,9 @@ class MunimClient(private val io: CoroutineDispatcher = Dispatchers.IO) {
     }
 
     private val json = Json { ignoreUnknownKeys = true }
-    fun cancel() = Unit
+    fun cancel() {
+        PlatformRuntime.backendOrNull()?.munimRemote?.cancel()
+    }
 
     fun endpoint(baseUrl: String, path: String): String {
         val base = baseUrl.trim().trimEnd('/')
@@ -270,9 +273,13 @@ class MunimClient(private val io: CoroutineDispatcher = Dispatchers.IO) {
         tools: List<MunimToolDef>,
         stream: Boolean = true,
         onTextDelta: (String) -> Unit = {},
-    ): MunimReply = throw MunimException(
-        "Online AI providers are not available in EZfinance Open. Import a local model to chat offline.",
-    )
+    ): MunimReply {
+        val remote = PlatformRuntime.backendOrNull()?.munimRemote
+            ?: throw MunimException(
+                "Online AI providers are not available in EZfinance Open. Import a local model to chat offline.",
+            )
+        return remote.chat(profile, apiKey, messages, tools, stream, onTextDelta)
+    }
 
     /** Tiny non-streaming chat ping: true when the endpoint answers at all. */
     suspend fun probeChat(profile: MunimProfile, apiKey: String, messages: List<MunimChatMessage>, tools: List<MunimToolDef>): Boolean =
@@ -297,11 +304,12 @@ class MunimClient(private val io: CoroutineDispatcher = Dispatchers.IO) {
         emptyList(),
     )
 
-    /** Offline OSS build: remote model catalog is not fetched. */
-    suspend fun fetchOpenRouterModels(): List<String> = emptyList()
+    /** Remote model catalog is fetched only when the paid platform is installed. */
+    suspend fun fetchOpenRouterModels(): List<String> =
+        PlatformRuntime.backendOrNull()?.munimRemote?.fetchOpenRouterModels() ?: emptyList()
 
     suspend fun testConnection(profile: MunimProfile, apiKey: String): Result<String> =
-        Result.failure(
+        PlatformRuntime.backendOrNull()?.munimRemote?.testConnection(profile, apiKey) ?: Result.failure(
             IllegalStateException("Online AI providers are not available in EZfinance Open. Import a local model to chat offline."),
         )
 }

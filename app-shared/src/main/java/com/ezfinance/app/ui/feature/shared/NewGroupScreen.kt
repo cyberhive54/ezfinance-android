@@ -70,6 +70,7 @@ import com.ezfinance.app.data.repository.ContactsRepository
 import com.ezfinance.app.data.repository.GroupMemberInput
 import com.ezfinance.app.data.repository.GroupsRepository
 import com.ezfinance.app.data.entitlement.OnlineGroupBlockReason
+import com.ezfinance.app.platform.PlatformRuntime
 import com.ezfinance.app.data.entitlement.currentOnlineGroupGate
 import com.ezfinance.app.data.sync.LocalSyncStore
 import com.ezfinance.app.data.sync.NostrRelayPool
@@ -286,10 +287,6 @@ fun NewGroupScreen(
             if (!wasOnlineGroup) onlineGroup = false
             return
         }
-        // Online groups are a paid/cloud feature; EZfinance Open only creates offline groups.
-        error = "Online groups are not available in EZfinance Open. Create an offline group instead."
-        return
-        @Suppress("UNREACHABLE_CODE")
         if (selectedType.label == SharedGroupType.TRIP.label && !access.isCloudPro) {
             paywallLauncher(paywallFor(Feature.ONLINE_TRIP))
             return
@@ -944,6 +941,10 @@ fun NewGroupScreen(
                                 null -> Unit
                             }
                         }
+                        PlatformRuntime.backendOrNull()?.cloud?.serverActionBlockedMessage()?.let { blocked ->
+                            error = blocked
+                            return@applePressClickable
+                        }
                         isBusy = true
                         error = null
                         scope.launch {
@@ -1013,6 +1014,9 @@ fun NewGroupScreen(
                                             currency = selectedCurrency,
                                         )
                                         GroupsRepository().seedGroupToSync(created.id)
+                                    }
+                                    scope.launch {
+                                        PlatformRuntime.backendOrNull()?.store?.qualifyReferral(created.id)
                                     }
                                     Toast.makeText(context, "Created $cleanName", Toast.LENGTH_SHORT).show()
                                     isBusy = false

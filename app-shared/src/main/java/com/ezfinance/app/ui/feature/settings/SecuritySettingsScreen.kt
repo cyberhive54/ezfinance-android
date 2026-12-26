@@ -27,6 +27,7 @@ import com.ezfinance.app.ui.common.AppleStatusPill
 import com.ezfinance.app.ui.common.EZButton
 import com.ezfinance.app.ui.common.EZField
 import com.ezfinance.app.ui.common.FeedbackSound
+import com.ezfinance.app.platform.PlatformRuntime
 import com.ezfinance.app.ui.common.rememberFeedbackSound
 import com.ezfinance.app.ui.theme.LocalAppColors
 
@@ -38,7 +39,7 @@ import com.ezfinance.app.ui.theme.LocalAppColors
 fun SecuritySettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsState()
     val colors = LocalAppColors.current
-    val isSignedIn = false
+    val isSignedIn = PlatformRuntime.currentUser() != null
     var showDeleteDemo by remember { mutableStateOf(false) }
     var confirmSignOut by remember { mutableStateOf(false) }
     val sound = rememberFeedbackSound()

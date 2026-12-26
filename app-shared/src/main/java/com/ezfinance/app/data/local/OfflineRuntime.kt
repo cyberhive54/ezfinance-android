@@ -85,6 +85,7 @@ import com.ezfinance.app.data.repository.RepoCache
 import com.ezfinance.app.data.repository.ReportsDataSource
 import com.ezfinance.app.data.repository.TaxonomyDataSource
 import com.ezfinance.app.data.repository.TransactionsDataSource
+import com.ezfinance.app.platform.PlatformRuntime
 import com.ezfinance.app.ui.feature.reports.ReportContactRow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -144,10 +145,13 @@ object OfflineRuntime {
         scope.launch {
             store.preferences.collect { prefs ->
                 _preferences.value = prefs
+                PlatformRuntime.backendOrNull()?.cloud?.configure(prefs)
                 refreshStats()
             }
         }
     }
+
+    private val cloud get() = PlatformRuntime.backendOrNull()?.cloud
 
     /**
      * Placeholder data source used only when a repository is constructed before
@@ -201,14 +205,24 @@ object OfflineRuntime {
     suspend fun awaitPreferencesLoaded(timeoutMs: Long = 2_500L): CloudSyncPreferences =
         withTimeoutOrNull(timeoutMs) { _preferences.filterNotNull().first() } ?: currentPreferences
 
-    /** EZfinance Open is strictly local-only; cloud sync does not exist in this build. */
-    fun isCloudModeEnabled(): Boolean = false
+    /** True when the installed paid platform enables optional Supabase cloud storage. */
+    fun isCloudModeEnabled(): Boolean =
+        cloud?.isCloudModeEnabled(currentPreferences) == true
 
-    fun isCloudSyncActive(): Boolean = false
+    fun isCloudSyncActive(): Boolean =
+        isInitialized && cloud?.isCloudSyncActive(currentPreferences) == true
 
-    fun activeUserId(): String = LOCAL_USER_ID
+    fun activeUserId(): String {
+        if (isCloudModeEnabled()) {
+            cloud?.currentUserId()?.takeIf { it.isNotBlank() }?.let { return it }
+        }
+        return LOCAL_USER_ID
+    }
 
-    fun resolveUserId(@Suppress("UNUSED_PARAMETER") signInErrorMessage: String): String = activeUserId()
+    fun resolveUserId(signInErrorMessage: String): String {
+        if (isInitialized) return activeUserId()
+        return cloud?.currentUserId() ?: error(signInErrorMessage)
+    }
 
     suspend fun setStorageMode(mode: StorageMode) {
         _syncStore?.setStorageMode(mode)
@@ -232,13 +246,25 @@ object OfflineRuntime {
         }
     }
 
-    /** Local-only build: cloud endpoints are intentionally not configurable. */
-    suspend fun setCustomSupabaseConfig(
-        @Suppress("UNUSED_PARAMETER") url: String,
-        @Suppress("UNUSED_PARAMETER") anonKey: String,
-    ) = Unit
+    suspend fun setCustomSupabaseConfig(url: String, anonKey: String) {
+        _syncStore?.setCustomSupabaseConfig(url, anonKey)
+        cloud?.setCustomSupabaseConfig(url.trim().trimEnd('/'), anonKey.trim())
+        _preferences.value = currentPreferences.copy(
+            customSupabaseUrl = url.trim().trimEnd('/'),
+            customSupabaseAnonKey = anonKey.trim(),
+        )
+        RepoCache.invalidateAll()
+    }
 
-    suspend fun clearCustomSupabaseConfig() = Unit
+    suspend fun clearCustomSupabaseConfig() {
+        _syncStore?.clearCustomSupabaseConfig()
+        cloud?.clearCustomSupabaseConfig()
+        _preferences.value = currentPreferences.copy(
+            customSupabaseUrl = "",
+            customSupabaseAnonKey = "",
+        )
+        RepoCache.invalidateAll()
+    }
 
     suspend fun setAutoSyncEnabled(enabled: Boolean) {
         _syncStore?.setAutoSyncEnabled(enabled)

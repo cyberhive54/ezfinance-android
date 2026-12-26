@@ -113,7 +113,7 @@ object LocalSyncStore {
 
     // Optional hooks for JVM unit tests verifying quarantine & write-failure semantics.
     internal var customStoreReader: (() -> DiskReadResult)? = null
-    internal var customStoreWriter: ((PersistedSyncState) -> Result<Unit>)? = null
+    var customStoreWriter: ((PersistedSyncState) -> Result<Unit>)? = null
     internal var customQuarantineHandler: ((String) -> String)? = null
 
     private val _state = MutableStateFlow(createInitialState())
@@ -152,7 +152,7 @@ object LocalSyncStore {
         }
     }
 
-    internal fun initializeFromReader(
+    fun initializeFromReader(
         reader: () -> DiskReadResult,
         writer: (PersistedSyncState) -> Result<Unit>,
         quarantine: (String) -> String,

@@ -12,6 +12,7 @@ enum class BillingProvider {
     @SerialName("manual") MANUAL,
     @SerialName("google_play") GOOGLE_PLAY,
     @SerialName("razorpay") RAZORPAY,
+    @SerialName("license_key") LICENSE_KEY,
 }
 
 /**
@@ -28,11 +29,19 @@ data class ReceiptClaims(
     val trialUsed: Boolean = false,
     val attachmentLimitMb: Int = 500,
     val attachmentBytesUsed: Long = 0L,
-    /** Local Pro Lifetime: forever local features + 10% Cloud discount; never Cloud features. */
+    /** Legacy alias for localProLifetime (older receipts); never credits Cloud features. */
     val localLifetime: Boolean = false,
-    /** 10 when Local Pro Lifetime is owned, otherwise 0. */
+    /** Legacy lifetime discount field; always 0 in new receipts. */
     val cloudDiscountPct: Int = 0,
+    /** Legacy timestamp alias for localProLifetimeAt. */
     val localPurchasedAt: Long? = null,
+    /** Open-core split receipt fields (Phase 2). */
+    val activePro: Boolean = false,
+    val localProLifetime: Boolean = false,
+    val localProLifetimeAt: Long? = null,
+    val localProLifetimeSource: String? = null,
+    val proSource: String = "none",
+    val expiresAt: Long? = null,
     val issuedAt: Long = 0L,
     val keyId: String = "",
     val limitsVersion: Int = 2,

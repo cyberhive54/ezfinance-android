@@ -1,6 +1,7 @@
 package com.ezfinance.app.data.repository
 
 import com.ezfinance.app.data.model.ExchangeRateInsert
+import com.ezfinance.app.platform.PlatformRuntime
 import com.ezfinance.app.data.model.ExchangeRateRow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.doubleOrNull
@@ -59,7 +60,8 @@ class ExchangeRatesRepository(
     private val source: ExchangeDataSource = if (com.ezfinance.app.data.local.OfflineRuntime.isInitialized) {
         com.ezfinance.app.data.local.OfflineRuntime.exchangeDataSource()
     } else { com.ezfinance.app.data.local.OfflineRuntime.uninitializedDataSource() },
-    private val frankfurter: FrankfurterSource = HttpFrankfurterSource(),
+    private val frankfurter: FrankfurterSource =
+        PlatformRuntime.backendOrNull()?.cloud?.frankfurterSource() ?: HttpFrankfurterSource(),
     private val userIdProvider: () -> String = {
         com.ezfinance.app.data.local.OfflineRuntime.resolveUserId("Sign in to view rates")
     },
