@@ -1,6 +1,9 @@
 package com.ezfinance.app.ui.feature.budget
 
-import androidx.compose.animation.AnimatedVisibility
+import com.ezfinance.app.ui.common.ezSheetContainerColor
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,18 +16,21 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -38,19 +44,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.ezfinance.app.data.model.BudgetLogRow
 import com.ezfinance.app.data.model.CategoryRow
 import com.ezfinance.app.data.model.TransactionRow
 import com.ezfinance.app.data.repository.Account
+import com.ezfinance.app.data.repository.BudgetHistoryStatus
 import com.ezfinance.app.data.repository.BudgetItem
 import com.ezfinance.app.data.repository.BudgetSnapshot
+import com.ezfinance.app.data.repository.budgetScopeMarkers
 import com.ezfinance.app.data.repository.extractBudgetWalletId
 import com.ezfinance.app.data.repository.periodRange
-import com.ezfinance.app.data.repository.stripBudgetWalletMarker
+import com.ezfinance.app.data.repository.stripBudgetScopeMarkers
 import com.ezfinance.app.ui.common.AppleConfirmModal
 import com.ezfinance.app.ui.common.AppleDatePickerDialog
 import com.ezfinance.app.ui.common.AppleGroupedCard
@@ -62,19 +73,22 @@ import com.ezfinance.app.ui.common.AppleListRow
 import com.ezfinance.app.ui.common.AppleProgressBar
 import com.ezfinance.app.ui.common.AppleSecondaryButton
 import com.ezfinance.app.ui.common.AppleSectionHeader
-import com.ezfinance.app.ui.common.AppleSegmentedControl
 import com.ezfinance.app.ui.common.AppleSheetHeader
 import com.ezfinance.app.ui.common.AppleStatusPill
 import com.ezfinance.app.ui.common.AppleTnumStyle
 import com.ezfinance.app.ui.common.ArrowOutIcon
 import com.ezfinance.app.ui.common.ChartIcon
+import com.ezfinance.app.ui.common.ClockIcon
 import com.ezfinance.app.ui.common.CurrencySearchBottomSheet
 import com.ezfinance.app.ui.common.EZButton
 import com.ezfinance.app.ui.common.EZField
-import com.ezfinance.app.ui.common.EZPillRow
 import com.ezfinance.app.ui.common.EditIcon
+import com.ezfinance.app.ui.common.LayersIcon
 import com.ezfinance.app.ui.common.LocalFormatPreferences
+import com.ezfinance.app.ui.common.MultiCurrencySummaryRow
 import com.ezfinance.app.ui.common.PlanningDropdownField
+import com.ezfinance.app.ui.common.Pressable
+import com.ezfinance.app.ui.common.ReceiptIcon
 import com.ezfinance.app.ui.common.RepeatIcon
 import com.ezfinance.app.ui.common.TagIcon
 import com.ezfinance.app.ui.common.TrashIcon
@@ -84,11 +98,14 @@ import com.ezfinance.app.ui.common.money
 import com.ezfinance.app.ui.common.planningCurrencyLabel
 import com.ezfinance.app.ui.common.planningIconForKey
 import com.ezfinance.app.ui.common.resolvePlanningColor
-import com.ezfinance.app.domain.tier.CapKind
+import com.ezfinance.app.ui.feature.plan.PlanPillRow
 import com.ezfinance.app.ui.feature.pro.CapReadOnlyNotice
 import com.ezfinance.app.ui.feature.pro.LocalEffectiveAccess
 import com.ezfinance.app.ui.feature.pro.readOnlyCapIds
+import com.ezfinance.app.ui.feature.shared.SharedIcons
 import com.ezfinance.app.ui.theme.LocalAppColors
+import com.ezfinance.app.domain.tier.CapKind
+import kotlin.math.roundToInt
 
 internal fun budgetPeriodLabel(period: String): String = when (period) {
     "weekly" -> "Weekly"
@@ -114,6 +131,7 @@ internal fun BudgetDrawerSheet(
     ModalBottomSheet(
         onDismissRequest = viewModel::closeDrawer,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = ezSheetContainerColor(),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         val drawer = state.drawer
@@ -130,26 +148,89 @@ internal fun BudgetDrawerSheet(
                 ?: snapshot.history.firstOrNull { it.budget.id == id }
         }
         Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp)) {
-            when (drawer) {
-                BudgetDrawer.None -> Unit
-                BudgetDrawer.Create -> BudgetFormDrawer(state, snapshot, viewModel)
-                is BudgetDrawer.Edit -> if (selected != null) BudgetFormDrawer(state, snapshot, viewModel)
-                is BudgetDrawer.View -> if (selected != null) {
-                    BudgetDetailDrawer(
-                        item = selected,
-                        logs = snapshot.logs.filter { it.budgetId == selected.budget.id },
-                        recentEntries = state.recentEntriesByBudget[selected.budget.id].orEmpty(),
-                        categories = state.categories,
-                        wallets = state.wallets,
-                        isReadOnly = selected.budget.id in readOnlyIds,
-                        state = state,
-                        viewModel = viewModel,
-                    )
-                }
-                is BudgetDrawer.Rollover -> if (selected != null) {
-                    BudgetRolloverDrawer(selected, state, viewModel)
+            if (state.wizard != null) {
+                BudgetWizardDrawer(state, viewModel)
+            } else {
+                when (drawer) {
+                    BudgetDrawer.None -> Unit
+                    BudgetDrawer.Create -> BudgetFormDrawer(state, snapshot, viewModel)
+                    is BudgetDrawer.Edit -> if (selected != null) BudgetFormDrawer(state, snapshot, viewModel)
+                    is BudgetDrawer.View -> if (selected != null) {
+                        BudgetDetailDrawer(
+                            item = selected,
+                            logs = snapshot.logs.filter { it.budgetId == selected.budget.id },
+                            recentEntries = state.recentEntriesByBudget[selected.budget.id].orEmpty(),
+                            categories = state.categories,
+                            wallets = state.wallets,
+                            groups = state.groups,
+                            isReadOnly = selected.budget.id in readOnlyIds,
+                            state = state,
+                            viewModel = viewModel,
+                        )
+                    }
+                    is BudgetDrawer.Rollover -> if (selected != null) {
+                        BudgetRolloverDrawer(selected, state, viewModel)
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ScopeInfoCard(
+    state: BudgetUiState,
+    categories: List<CategoryRow>,
+    wallets: List<Account>,
+) {
+    val colors = LocalAppColors.current
+    val scheme = MaterialTheme.colorScheme
+    val scope = state.scopeType
+    val category = state.categories.firstOrNull { it.id == state.categoryId }
+    val wallet = state.wallets.firstOrNull { it.id == state.walletId }
+    val group = state.groups.firstOrNull { it.id == state.groupId }
+    val title = when (scope) {
+        BudgetScope.CATEGORY.key -> category?.name ?: "Category"
+        BudgetScope.WALLET.key -> "Wallet · ${wallet?.name ?: "Wallet"}"
+        BudgetScope.GROUP.key -> "Group · ${group?.name ?: state.groupName.ifBlank { "Group" }}"
+        BudgetScope.PERSONAL.key -> "Personal & split expenses"
+        else -> "Overall spending"
+    }
+    val icon = when (scope) {
+        BudgetScope.CATEGORY.key -> budgetCategoryIcon(category)
+        BudgetScope.WALLET.key -> WalletIcon
+        BudgetScope.GROUP.key -> LayersIcon
+        BudgetScope.PERSONAL.key -> Icons.Filled.Favorite
+        else -> ChartIcon
+    }
+    val tint = when (scope) {
+        BudgetScope.CATEGORY.key -> resolvePlanningColor(category?.color, colors.accent)
+        BudgetScope.WALLET.key -> androidx.compose.ui.graphics.Color(0xFFFF9F0A)
+        BudgetScope.GROUP.key -> androidx.compose.ui.graphics.Color(0xFF34C759)
+        else -> colors.accent
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(scheme.surface)
+            .border(1.dp, scheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        AppleIconBadge(icon = icon, tint = tint, containerColor = tint.copy(alpha = 0.14f))
+        Column(Modifier.weight(1f)) {
+            Text("Budget for", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+            Text(
+                title,
+                fontSize = 15.sp,
+                lineHeight = 21.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = scheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -163,20 +244,33 @@ private fun BudgetFormDrawer(
     val prefs = LocalFormatPreferences.current
     val colors = LocalAppColors.current
     val editingId = (state.drawer as? BudgetDrawer.Edit)?.id
+    val isCustom = state.period == "custom"
     val isWalletScope = state.scopeType == BudgetScope.WALLET.key
+    val isGroupScope = state.scopeType == BudgetScope.GROUP.key
+    val lockedScope = isWalletScope || isGroupScope
+    val selectedWallet = state.wallets.firstOrNull { it.id == state.walletId }
+    val selectedGroup = state.groups.firstOrNull { it.id == state.groupId }
+    val lockName = when {
+        isWalletScope -> selectedWallet?.name
+        isGroupScope -> selectedGroup?.name ?: state.groupName.ifBlank { null }
+        else -> null
+    }
+    val lockedCurrency = when {
+        isWalletScope -> selectedWallet?.currency ?: state.currency
+        isGroupScope -> selectedGroup?.currency ?: state.currency
+        else -> state.currency
+    }
 
     var showCurrencyPicker by remember { mutableStateOf(false) }
-    var showCategoryPicker by remember { mutableStateOf(false) }
-    var showWalletPicker by remember { mutableStateOf(false) }
     var showParentPicker by remember { mutableStateOf(false) }
     var pickingDateFor by remember { mutableStateOf<String?>(null) }
 
-    val selectedCategory = state.categories.firstOrNull { it.id == state.categoryId }
-    val selectedWallet = state.wallets.firstOrNull { it.id == state.walletId }
     val availableParents = remember(snapshot.active, editingId) {
         snapshot.active.map { it.budget }.filter { it.id != editingId }
     }
     val selectedParent = availableParents.firstOrNull { it.id == state.parentId }
+    val nameError = state.formError?.takeIf { it.contains("Name", ignoreCase = true) }
+    val amountError = state.formError?.takeIf { it.contains("Amount", ignoreCase = true) }
 
     Column(
         Modifier
@@ -188,70 +282,19 @@ private fun BudgetFormDrawer(
     ) {
         AppleSheetHeader(
             title = if (editingId != null) "Edit budget" else "New budget",
-            subtitle = "Track spending for everything, a category, or a specific wallet.",
+            subtitle = "Update period, limit and advanced options.",
             onClose = viewModel::closeDrawer,
         )
+
+        ScopeInfoCard(state, state.categories, state.wallets)
 
         EZField(
             label = "Budget name",
             value = state.name,
             onValueChange = viewModel::onName,
             placeholder = "e.g. Monthly Groceries",
-            error = state.formError,
+            error = nameError,
             modifier = Modifier.testTag("budget_name_input"),
-        )
-        EZField(
-            label = "Limit amount",
-            value = state.amount,
-            onValueChange = viewModel::onAmount,
-            placeholder = "0.00",
-            error = state.formError,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            modifier = Modifier.testTag("budget_amount_input"),
-        )
-
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                "Applies to",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            AppleSegmentedControl(
-                options = BudgetScope.entries,
-                selected = BudgetScope.entries.firstOrNull { it.key == state.scopeType } ?: BudgetScope.OVERALL,
-                onSelect = { viewModel.onScopeType(it.key) },
-                label = { it.label },
-            )
-        }
-
-        if (state.scopeType == BudgetScope.CATEGORY.key) {
-            PlanningDropdownField(
-                label = "Category",
-                valueText = selectedCategory?.name.orEmpty(),
-                placeholder = "Choose a category",
-                onClick = { showCategoryPicker = true },
-                modifier = Modifier.testTag("budget_category_picker"),
-            )
-        } else if (isWalletScope) {
-            PlanningDropdownField(
-                label = "Wallet",
-                valueText = selectedWallet?.let { "${it.name} (${it.currency})" }.orEmpty(),
-                placeholder = "Choose a wallet",
-                onClick = { showWalletPicker = true },
-                modifier = Modifier.testTag("budget_wallet_picker"),
-            )
-        }
-
-        PlanningDropdownField(
-            label = "Currency",
-            valueText = planningCurrencyLabel(state.currency, prefs.numberLocale),
-            enabled = !isWalletScope,
-            helperText = if (isWalletScope && selectedWallet != null) {
-                "Locked to ${selectedWallet.name}'s ${selectedWallet.currency} currency."
-            } else null,
-            onClick = { showCurrencyPicker = true },
-            modifier = Modifier.testTag("budget_currency_picker"),
         )
 
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -261,15 +304,17 @@ private fun BudgetFormDrawer(
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            EZPillRow(
-                options = listOf("weekly", "monthly", "custom"),
+            PlanPillRow(
+                options = listOf("weekly", "monthly", "yearly", "custom"),
                 selected = state.period,
                 onSelect = viewModel::onPeriod,
                 label = { budgetPeriodLabel(it) },
+                modifier = Modifier.fillMaxWidth(),
+                testTagFor = { "budget_period_$it" },
             )
         }
 
-        if (state.period == "custom") {
+        if (isCustom) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PlanningDropdownField(
                     label = "Start date",
@@ -288,111 +333,110 @@ private fun BudgetFormDrawer(
                     modifier = Modifier.weight(1f),
                 )
             }
+            Text(
+                "Recurring and rollover are hidden for custom periods.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            AppleGroupedList {
+                AppleListRow(
+                    title = "Recurring",
+                    subtitle = "Mark as a repeating budget limit",
+                    trailing = {
+                        Switch(checked = state.recurring, onCheckedChange = viewModel::onRecurring)
+                    },
+                )
+            }
         }
+
+        EZField(
+            label = "Limit amount",
+            value = state.amount,
+            onValueChange = viewModel::onAmount,
+            placeholder = "0.00",
+            error = amountError,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.testTag("budget_amount_input"),
+        )
+
+        PlanningDropdownField(
+            label = "Currency",
+            valueText = planningCurrencyLabel(lockedCurrency, prefs.numberLocale),
+            enabled = !lockedScope,
+            helperText = if (lockedScope && lockName != null) {
+                "Locked to $lockName's $lockedCurrency currency."
+            } else null,
+            onClick = { showCurrencyPicker = true },
+            modifier = Modifier.testTag("budget_currency_picker"),
+        )
 
         EZField(
             label = "Notes (optional)",
             value = state.notes,
             onValueChange = viewModel::onNotes,
             placeholder = "Add a note or reminder…",
+            singleLine = false,
         )
 
-        AppleGroupedList {
-            AppleListRow(
-                title = "Rollover unused balance",
-                subtitle = "Carry remaining funds into the next period",
-                trailing = {
-                    Switch(checked = state.rolloverEnabled, onCheckedChange = viewModel::onRolloverEnabled)
-                },
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                "Advanced options",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            AppleHairlineDivider(startInset = 16.dp)
-            AppleListRow(
-                title = "Recurring",
-                subtitle = "Mark as a repeating budget limit",
-                trailing = {
-                    Switch(checked = state.recurring, onCheckedChange = viewModel::onRecurring)
-                },
-            )
-        }
-
-        AppleGroupedList {
-            AppleListRow(
-                title = "Advanced",
-                subtitle = selectedParent?.let { "Parent: ${it.name}" } ?: "Optional parent budget grouping",
-                trailing = {
-                    Icon(
-                        imageVector = if (state.showAdvanced) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            AppleGroupedList {
+                if (!isCustom) {
+                    AppleListRow(
+                        title = "Rollover unused balance",
+                        subtitle = "Carry remaining funds into the next period",
+                        trailing = {
+                            Switch(checked = state.rolloverEnabled, onCheckedChange = viewModel::onRolloverEnabled)
+                        },
                     )
-                },
-                onClick = viewModel::toggleAdvanced,
-            )
-            AnimatedVisibility(visible = state.showAdvanced) {
-                Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) {
-                    AppleHairlineDivider()
-                    Spacer(Modifier.height(10.dp))
+                    AppleHairlineDivider(startInset = 16.dp)
+                }
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
                     PlanningDropdownField(
                         label = "Parent budget (optional)",
                         valueText = selectedParent?.name ?: "None",
+                        placeholder = "None",
                         onClick = { showParentPicker = true },
                     )
                 }
             }
         }
 
-        state.formError?.let {
+        state.formError?.takeIf { nameError == null && amountError == null }?.let {
             Text(it, style = MaterialTheme.typography.labelMedium, color = colors.destructive)
         }
 
-        EZButton(
-            text = if (state.isSaving) "Saving…" else if (editingId != null) "Update budget" else "Create budget",
-            onClick = viewModel::save,
-            enabled = !state.isSaving,
-            modifier = Modifier.testTag("budget_save_btn"),
-        )
-        AppleSecondaryButton(
-            text = "Cancel",
-            onClick = viewModel::closeDrawer,
-            enabled = !state.isSaving,
-        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AppleSecondaryButton(
+                text = "Cancel",
+                onClick = viewModel::closeDrawer,
+                enabled = !state.isSaving,
+                modifier = Modifier.weight(1f),
+            )
+            EZButton(
+                text = if (state.isSaving) "Saving…" else if (editingId != null) "Update budget" else "Create budget",
+                onClick = viewModel::save,
+                enabled = !state.isSaving,
+                modifier = Modifier.weight(1f).testTag("budget_save_btn"),
+            )
+        }
         Spacer(Modifier.height(10.dp))
     }
 
     if (showCurrencyPicker) {
         CurrencySearchBottomSheet(
-            selected = state.currency,
+            selected = lockedCurrency,
             defaultCurrency = state.defaultCurrency,
             onDismiss = { showCurrencyPicker = false },
             onSelect = {
                 viewModel.onCurrency(it)
                 showCurrencyPicker = false
-            },
-        )
-    }
-
-    if (showCategoryPicker) {
-        SearchCategoryBottomSheet(
-            categories = state.categories,
-            selectedId = state.categoryId,
-            onDismiss = { showCategoryPicker = false },
-            onSelect = {
-                viewModel.onCategoryId(it.id)
-                if (state.name.isBlank()) viewModel.onName(it.name)
-                showCategoryPicker = false
-            },
-        )
-    }
-
-    if (showWalletPicker) {
-        WalletPickerBottomSheet(
-            wallets = state.wallets.filter { it.isActive },
-            selectedId = state.walletId,
-            onDismiss = { showWalletPicker = false },
-            onSelect = {
-                viewModel.onWalletId(it.id)
-                if (state.name.isBlank()) viewModel.onName("${it.name} limit")
-                showWalletPicker = false
             },
         )
     }
@@ -428,6 +472,7 @@ private fun BudgetDetailDrawer(
     recentEntries: List<TransactionRow>,
     categories: List<CategoryRow>,
     wallets: List<Account>,
+    groups: List<com.ezfinance.app.data.repository.GroupSummary>,
     isReadOnly: Boolean = false,
     state: BudgetUiState,
     viewModel: BudgetViewModel,
@@ -435,182 +480,277 @@ private fun BudgetDetailDrawer(
     val colors = LocalAppColors.current
     val prefs = LocalFormatPreferences.current
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
 
-    val walletId = extractBudgetWalletId(item.budget.notes)
-    val wallet = walletId?.let { id -> wallets.firstOrNull { it.id == id } }
+    val markers = budgetScopeMarkers(item.budget.notes)
+    val wallet = markers.walletId?.let { id -> wallets.firstOrNull { it.id == id } }
     val category = item.budget.categoryId?.let { id -> categories.firstOrNull { it.id == id } }
+    val groupName = markers.groupId?.let { id ->
+        groups.firstOrNull { it.id == id }?.name ?: markers.groupName ?: "Group"
+    }
     val range = periodRange(item.budget.period, state.today)
-    val spanLabel = "${formatDateIso(item.budget.startDate ?: range.start, prefs)} → ${formatDateIso(item.budget.endDate ?: range.end, prefs)}"
+    val spanLabel = "${formatDateIso(item.budget.startDate ?: range.start, prefs)} – ${formatDateIso(item.budget.endDate ?: range.end, prefs)}"
     val scopeLabel = when {
         wallet != null -> "Wallet: ${wallet.name}"
+        markers.groupId != null -> "Group: $groupName"
+        markers.personal -> "Personal & split expenses"
         category != null -> "Category: ${category.name}"
         else -> "Overall spending"
+    }
+    val over = item.spent > item.budget.amount
+    val heroLabel = if (over) "Over budget" else "Remaining"
+    val heroValue = if (over) (item.spent - item.budget.amount).coerceAtLeast(0.0) else (item.budget.amount - item.spent).coerceAtLeast(0.0)
+    val scopeIcon = when {
+        wallet != null -> WalletIcon
+        markers.groupId != null -> LayersIcon
+        markers.personal -> Icons.Filled.Favorite
+        category != null -> budgetCategoryIcon(category)
+        else -> ChartIcon
     }
 
     Column(
         Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
+            .imePadding()
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        AppleSheetHeader(
-            title = item.budget.name,
-            subtitle = "${budgetPeriodLabel(item.budget.period)} · $scopeLabel" +
-                if (item.budget.recurring) " · Recurring" else "",
-            onClose = viewModel::closeDrawer,
-        )
+        // Header: title/subtitle + three-dot actions menu (no sheet close X).
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    item.budget.name,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    buildString {
+                        append(budgetPeriodLabel(item.budget.period))
+                        append(" · ")
+                        append(scopeLabel)
+                        if (item.budget.recurring) append(" · Recurring")
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                )
+            }
+            Box {
+                Pressable(
+                    onClick = { menuOpen = true },
+                    modifier = Modifier.size(48.dp).testTag("budget_detail_menu_btn"),
+                ) {
+                    Box(
+                        Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(colors.accentSoft.copy(alpha = 0.72f))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            SharedIcons.MoreVert,
+                            contentDescription = "Budget actions",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false },
+                    shape = RoundedCornerShape(18.dp),
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 14.dp,
+                ) {
+                    Column(Modifier.width(260.dp).padding(4.dp)) {
+                        if (!isReadOnly) {
+                            BudgetMenuRow(
+                                title = "Edit budget",
+                                icon = EditIcon,
+                                testTag = "budget_menu_edit",
+                            ) {
+                                menuOpen = false
+                                viewModel.openEdit(item)
+                            }
+                            if (item.budget.isActive) {
+                                BudgetMenuRow(
+                                    title = "Roll over to next period",
+                                    icon = RepeatIcon,
+                                    testTag = "budget_menu_rollover",
+                                ) {
+                                    menuOpen = false
+                                    viewModel.openRollover(item.budget.id)
+                                }
+                            }
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                            )
+                        }
+                        BudgetMenuRow(
+                            title = "Remove budget",
+                            icon = TrashIcon,
+                            destructive = true,
+                            testTag = "budget_menu_remove",
+                        ) {
+                            menuOpen = false
+                            showDeleteConfirm = true
+                        }
+                    }
+                }
+            }
+        }
 
         if (isReadOnly) {
             CapReadOnlyNotice(modifier = Modifier.testTag("budget_read_only_notice"))
         }
 
-        AppleHeroCard(accentColor = if (item.spent > item.budget.amount) colors.destructive else colors.accent) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column {
+        AppleHeroCard(accentColor = if (over) colors.destructive else colors.accent) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                AppleIconBadge(
+                    icon = scopeIcon,
+                    tint = if (over) colors.destructive else colors.accentStrong,
+                    containerColor = if (over) colors.destructive.copy(alpha = 0.14f) else colors.accentSoft,
+                    size = 42.dp,
+                    iconSize = 21.dp,
+                    cornerRadius = 13.dp,
+                )
+                Text(heroLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.height(8.dp))
+            MultiCurrencySummaryRow(amountsByCurrency = mapOf(item.budget.currency to heroValue))
+            Spacer(Modifier.height(12.dp))
+            AppleProgressBar(
+                fraction = (item.percent / 100.0).toFloat().coerceIn(0f, 1f),
+                color = if (over) colors.destructive else colors.accent,
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) {
                     Text("Spent", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         money(item.budget.currency, item.spent, prefs),
-                        style = MaterialTheme.typography.titleLarge.merge(AppleTnumStyle),
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleSmall.merge(AppleTnumStyle),
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
-                Column(horizontalAlignment = Alignment.End) {
+                Column(Modifier.weight(1f)) {
                     Text("Limit", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         money(item.budget.currency, item.budget.amount, prefs),
-                        style = MaterialTheme.typography.titleLarge.merge(AppleTnumStyle),
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleSmall.merge(AppleTnumStyle),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("Period", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        budgetPeriodLabel(item.budget.period),
+                        style = MaterialTheme.typography.titleSmall.merge(AppleTnumStyle),
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            AppleProgressBar(
-                fraction = (item.percent / 100.0).toFloat(),
-                color = if (item.spent > item.budget.amount) colors.destructive else colors.accent,
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(
-                    if (item.spent > item.budget.amount) "Over by ${money(item.budget.currency, item.spent - item.budget.amount, prefs)}"
-                    else "Remaining ${money(item.budget.currency, item.remaining, prefs)}",
-                    style = MaterialTheme.typography.labelMedium.merge(AppleTnumStyle),
-                    color = if (item.spent > item.budget.amount) colors.destructive else MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    spanLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            val cleanNotes = stripBudgetWalletMarker(item.budget.notes)
+            val cleanNotes = stripBudgetScopeMarkers(item.budget.notes)
             if (cleanNotes.isNotBlank()) {
                 Spacer(Modifier.height(6.dp))
                 Text(cleanNotes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        }
-
-        AppleGroupedList {
-            if (!isReadOnly) {
-                AppleListRow(
-                    title = "Edit budget",
-                    leading = { AppleIconBadge(icon = EditIcon) },
-                    showChevron = true,
-                    onClick = { viewModel.openEdit(item) },
-                )
-                if (item.budget.isActive) {
-                    AppleHairlineDivider()
-                    AppleListRow(
-                        title = "Roll over to next period",
-                        leading = { AppleIconBadge(icon = RepeatIcon) },
-                        showChevron = true,
-                        onClick = { viewModel.openRollover(item.budget.id) },
-                    )
-                }
-                AppleHairlineDivider()
-            }
-            AppleListRow(
-                title = "Remove budget",
-                subtitle = "Keeps log history, hides from active budgets",
-                titleColor = colors.destructive,
-                leading = {
-                    AppleIconBadge(
-                        icon = TrashIcon,
-                        tint = colors.destructive,
-                        containerColor = colors.destructive.copy(alpha = 0.12f),
-                    )
-                },
-                onClick = { showDeleteConfirm = true },
+            Spacer(Modifier.height(6.dp))
+            Text(
+                spanLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
 
-        AppleSectionHeader(title = "Recent matching spending")
-        if (recentEntries.isEmpty()) {
+        AppleSectionHeader(title = "Spending & activity")
+        if (recentEntries.isEmpty() && logs.isEmpty()) {
             AppleGroupedCard {
-                Text(
-                    "No expenses recorded in this period yet.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        } else {
-            AppleGroupedList {
-                recentEntries.forEachIndexed { index, tx ->
-                    if (index > 0) AppleHairlineDivider(startInset = 56.dp)
-                    val txWallet = wallets.firstOrNull { it.id == tx.accountId }?.name
-                    AppleListRow(
-                        title = tx.description.ifBlank { "Expense" },
-                        subtitle = listOfNotNull(
-                            formatDateIso(tx.date, prefs),
-                            txWallet,
-                        ).joinToString(" · "),
-                        leading = {
-                            AppleIconBadge(
-                                icon = ArrowOutIcon,
-                                tint = colors.destructive,
-                                containerColor = colors.destructive.copy(alpha = 0.12f),
-                            )
-                        },
-                        trailing = {
-                            Text(
-                                "-${money(tx.currency, tx.amount, prefs)}",
-                                style = MaterialTheme.typography.labelLarge.merge(AppleTnumStyle),
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.destructive,
-                            )
-                        },
-                    )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    AppleIconBadge(icon = ReceiptIcon)
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Nothing here yet",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            "Matching expenses and budget log entries will appear here.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
-        }
-
-        AppleSectionHeader(title = "Activity log")
-        if (logs.isEmpty()) {
-            AppleGroupedCard {
-                Text(
-                    "No budget log entries yet.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         } else {
-            AppleGroupedList {
-                logs.forEachIndexed { index, log ->
-                    if (index > 0) AppleHairlineDivider(startInset = 16.dp)
-                    AppleListRow(
-                        title = log.action.replace("_", " ").replaceFirstChar { it.uppercase() },
-                        subtitle = log.createdAt.take(10).takeIf { it.isNotBlank() }?.let { formatDateIso(it, prefs) },
-                        trailing = log.amount?.let { amt ->
-                            {
+            if (recentEntries.isNotEmpty()) {
+                AppleGroupedList {
+                    recentEntries.forEachIndexed { index, tx ->
+                        if (index > 0) AppleHairlineDivider(startInset = 56.dp)
+                        val txWallet = wallets.firstOrNull { it.id == tx.accountId }?.name
+                        AppleListRow(
+                            title = tx.description.ifBlank { "Expense" },
+                            subtitle = listOfNotNull(
+                                formatDateIso(tx.date, prefs),
+                                txWallet,
+                            ).joinToString(" · "),
+                            leading = {
+                                AppleIconBadge(
+                                    icon = ArrowOutIcon,
+                                    tint = colors.destructive,
+                                    containerColor = colors.destructive.copy(alpha = 0.12f),
+                                )
+                            },
+                            trailing = {
                                 Text(
-                                    money(item.budget.currency, amt, prefs),
+                                    "-${money(tx.currency, tx.amount, prefs)}",
                                     style = MaterialTheme.typography.labelLarge.merge(AppleTnumStyle),
                                     fontWeight = FontWeight.SemiBold,
+                                    color = colors.destructive,
                                 )
-                            }
-                        },
-                    )
+                            },
+                        )
+                    }
+                }
+            }
+            if (logs.isNotEmpty()) {
+                AppleGroupedList {
+                    logs.forEachIndexed { index, log ->
+                        if (index > 0) AppleHairlineDivider(startInset = 16.dp)
+                        AppleListRow(
+                            title = log.action.replace("_", " ").replaceFirstChar { it.uppercase() },
+                            subtitle = log.createdAt.take(10).takeIf { it.isNotBlank() }?.let { formatDateIso(it, prefs) },
+                            trailing = log.amount?.let { amt ->
+                                {
+                                    Text(
+                                        money(item.budget.currency, amt, prefs),
+                                        style = MaterialTheme.typography.labelLarge.merge(AppleTnumStyle),
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -630,6 +770,42 @@ private fun BudgetDetailDrawer(
             },
             onDismiss = { showDeleteConfirm = false },
         )
+    }
+}
+
+@Composable
+private fun BudgetMenuRow(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    destructive: Boolean = false,
+    testTag: String? = null,
+    onClick: () -> Unit,
+) {
+    val colors = LocalAppColors.current
+    val scheme = MaterialTheme.colorScheme
+    val tint = if (destructive) colors.destructive else scheme.onSurfaceVariant
+    Pressable(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(42.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (destructive) colors.destructive else scheme.onSurface,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -671,7 +847,7 @@ private fun BudgetRolloverDrawer(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    "${formatDateIso(preview.range.start, prefs)} → ${formatDateIso(preview.range.end, prefs)}",
+                    "${formatDateIso(preview.range.start, prefs)} – ${formatDateIso(preview.range.end, prefs)}",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -700,138 +876,7 @@ private fun BudgetRolloverDrawer(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SearchCategoryBottomSheet(
-    categories: List<CategoryRow>,
-    selectedId: String,
-    onDismiss: () -> Unit,
-    onSelect: (CategoryRow) -> Unit,
-) {
-    val colors = LocalAppColors.current
-    var query by remember { mutableStateOf("") }
-    val filtered = remember(query, categories) {
-        val needle = query.trim().lowercase()
-        if (needle.isEmpty()) categories else categories.filter { it.name.lowercase().contains(needle) }
-    }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-    ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .imePadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 18.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            AppleSheetHeader(title = "Choose category", onClose = onDismiss)
-            EZField(
-                label = "Search",
-                value = query,
-                onValueChange = { query = it },
-                placeholder = "Search expense categories…",
-            )
-            if (filtered.isEmpty()) {
-                AppleGroupedCard {
-                    Text(
-                        "No expense categories match.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            } else {
-                AppleGroupedList {
-                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 340.dp)) {
-                        items(filtered, key = { it.id }) { cat ->
-                            val tint = resolvePlanningColor(cat.color, colors.accentStrong)
-                            AppleListRow(
-                                title = cat.name,
-                                leading = {
-                                    AppleIconBadge(
-                                        icon = planningIconForKey(cat.icon, TagIcon),
-                                        tint = tint,
-                                        containerColor = tint.copy(alpha = 0.14f),
-                                    )
-                                },
-                                trailing = if (cat.id == selectedId) {
-                                    {
-                                        Icon(Icons.Filled.Check, contentDescription = "Selected", tint = colors.accentStrong, modifier = Modifier.size(18.dp))
-                                    }
-                                } else null,
-                                onClick = { onSelect(cat) },
-                            )
-                            if (cat.id != filtered.lastOrNull()?.id) AppleHairlineDivider(startInset = 64.dp)
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun WalletPickerBottomSheet(
-    wallets: List<Account>,
-    selectedId: String,
-    onDismiss: () -> Unit,
-    onSelect: (Account) -> Unit,
-) {
-    val colors = LocalAppColors.current
-    val prefs = LocalFormatPreferences.current
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-    ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 18.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            AppleSheetHeader(title = "Choose wallet", onClose = onDismiss)
-            if (wallets.isEmpty()) {
-                AppleGroupedCard {
-                    Text(
-                        "Create an active wallet first.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            } else {
-                AppleGroupedList {
-                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 340.dp)) {
-                        items(wallets, key = { it.id }) { wallet ->
-                            AppleListRow(
-                                title = wallet.name,
-                                subtitle = "${wallet.currency} · ${money(wallet.currency, wallet.balance, prefs)}",
-                                leading = {
-                                    AppleIconBadge(icon = WalletIcon, tint = colors.accentStrong, containerColor = colors.accentSoft)
-                                },
-                                trailing = if (wallet.id == selectedId) {
-                                    {
-                                        Icon(Icons.Filled.Check, contentDescription = "Selected", tint = colors.accentStrong, modifier = Modifier.size(18.dp))
-                                    }
-                                } else null,
-                                onClick = { onSelect(wallet) },
-                            )
-                            if (wallet.id != wallets.lastOrNull()?.id) AppleHairlineDivider(startInset = 64.dp)
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ParentBudgetPickerSheet(
+internal fun ParentBudgetPickerSheet(
     budgets: List<com.ezfinance.app.data.model.BudgetRow>,
     selectedId: String,
     onDismiss: () -> Unit,
@@ -841,6 +886,7 @@ private fun ParentBudgetPickerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = ezSheetContainerColor(),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(

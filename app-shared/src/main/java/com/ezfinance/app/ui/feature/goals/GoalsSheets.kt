@@ -1,5 +1,7 @@
 package com.ezfinance.app.ui.feature.goals
 
+import com.ezfinance.app.ui.common.ezSheetContainerColor
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -118,6 +120,7 @@ internal fun GoalDrawerSheet(
     ModalBottomSheet(
         onDismissRequest = viewModel::closeDrawer,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = ezSheetContainerColor(),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         val access = LocalEffectiveAccess.current
@@ -180,13 +183,13 @@ private fun GoalFormDrawer(
     ) {
         AppleSheetHeader(
             title = when {
-                isEdit && state.isSavingsPot -> "Edit savings pot"
+                isEdit && state.isSavingsPot -> "Edit savings"
                 isEdit -> "Edit goal"
-                state.isSavingsPot -> "New savings pot"
+                state.isSavingsPot -> "New savings"
                 else -> "New goal"
             },
             subtitle = if (state.isSavingsPot) {
-                "Open-ended savings bucket with optional target and deadline."
+                "Open-ended savings with optional target and deadline."
             } else {
                 "Set a target amount and deadline to track progress."
             },
@@ -194,14 +197,14 @@ private fun GoalFormDrawer(
         )
 
         AppleSegmentedControl(
-            options = listOf(false to "Target Goal", true to "Savings Pot"),
-            selected = listOf(false to "Target Goal", true to "Savings Pot").first { it.first == state.isSavingsPot },
+            options = listOf(false to "Target Goal", true to "Savings"),
+            selected = listOf(false to "Target Goal", true to "Savings").first { it.first == state.isSavingsPot },
             onSelect = { viewModel.onIsSavingsPot(it.first) },
             label = { it.second },
         )
 
         EZField(
-            label = if (state.isSavingsPot) "Pot name" else "Goal name",
+            label = if (state.isSavingsPot) "Savings name" else "Goal name",
             value = state.name,
             onValueChange = viewModel::onName,
             placeholder = if (state.isSavingsPot) "e.g. Emergency Fund" else "e.g. Europe Trip",
@@ -279,7 +282,7 @@ private fun GoalFormDrawer(
             label = "Notes (optional)",
             value = state.notes,
             onValueChange = viewModel::onNotes,
-            placeholder = "Add a note or savings rule…",
+            placeholder = "Add a note or savings rule.",
         )
 
         state.formError?.let {
@@ -290,7 +293,7 @@ private fun GoalFormDrawer(
             text = when {
                 state.isSaving -> "Saving…"
                 isEdit -> "Save changes"
-                state.isSavingsPot -> "Create savings pot"
+                state.isSavingsPot -> "Create savings"
                 else -> "Create goal"
             },
             onClick = viewModel::save,
@@ -350,14 +353,14 @@ private fun GoalDetailDrawer(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        val detailSubtitle = listOfNotNull(
+            if (isPot) "Savings" else goalStatusLabel(item.status),
+            item.goal.endDate?.takeIf { it.isNotBlank() }?.let { formatDateIso(it, prefs) } ?: "No deadline",
+            if (item.paused) "Paused" else null,
+        ).joinToString(" · ")
         AppleSheetHeader(
             title = item.goal.name,
-            subtitle = buildString {
-                append(if (isPot) "Savings Pot" else goalStatusLabel(item.status))
-                append(" · ")
-                append(daysStatus(item.goal, state.today))
-                if (item.paused) append(" · Paused")
-            },
+            subtitle = detailSubtitle,
             onClose = viewModel::closeDrawer,
         )
 
@@ -366,42 +369,64 @@ private fun GoalDetailDrawer(
         }
 
         AppleHeroCard(accentColor = accent) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AppleIconBadge(
-                        icon = planningIconForKey(item.appearance.icon, if (isPot) WalletIcon else TargetIcon),
-                        tint = accent,
-                        containerColor = accent.copy(alpha = 0.14f),
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                AppleIconBadge(
+                    icon = planningIconForKey(item.appearance.icon, if (isPot) WalletIcon else TargetIcon),
+                    tint = accent,
+                    containerColor = accent.copy(alpha = 0.14f),
+                    size = 42.dp,
+                    iconSize = 21.dp,
+                    cornerRadius = 13.dp,
+                )
+                Text(
+                    if (isPot) "Saved balance" else "Total saved",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                money(item.goal.currency, item.goal.currentAmount, prefs),
+                style = MaterialTheme.typography.headlineSmall.merge(AppleTnumStyle),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (hasTarget) {
+                Spacer(Modifier.height(10.dp))
+                AppleProgressBar(fraction = (item.percent / 100.0).toFloat().coerceIn(0f, 1f), color = accent)
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("Saved", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        money(item.goal.currency, item.goal.currentAmount, prefs),
+                        style = MaterialTheme.typography.titleSmall.merge(AppleTnumStyle),
+                        fontWeight = FontWeight.SemiBold,
                     )
-                    Column {
-                        Text("Saved", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(
-                            money(item.goal.currency, item.goal.currentAmount, prefs),
-                            style = MaterialTheme.typography.titleLarge.merge(AppleTnumStyle),
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("Target", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        if (hasTarget) money(item.goal.currency, item.goal.targetAmount, prefs) else "Open-ended",
+                        style = MaterialTheme.typography.titleSmall.merge(AppleTnumStyle),
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
                 if (hasTarget) {
                     Column(horizontalAlignment = Alignment.End) {
-                        Text("Target", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Progress", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
-                            money(item.goal.currency, item.goal.targetAmount, prefs),
-                            style = MaterialTheme.typography.titleLarge.merge(AppleTnumStyle),
-                            fontWeight = FontWeight.Bold,
+                            "${item.percent.toInt()}%",
+                            style = MaterialTheme.typography.titleSmall.merge(AppleTnumStyle),
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
                 }
-            }
-            if (hasTarget) {
-                Spacer(Modifier.height(10.dp))
-                AppleProgressBar(fraction = (item.percent / 100.0).toFloat(), color = accent)
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "Remaining ${money(item.goal.currency, (item.goal.targetAmount - item.goal.currentAmount).coerceAtLeast(0.0), prefs)} · ${item.percent.toInt()}%",
-                    style = MaterialTheme.typography.labelMedium.merge(AppleTnumStyle),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
             if (cleanNotes.isNotBlank()) {
                 Spacer(Modifier.height(6.dp))
@@ -420,7 +445,7 @@ private fun GoalDetailDrawer(
         AppleGroupedList {
             if (!isReadOnly) {
                 AppleListRow(
-                    title = if (isPot) "Edit savings pot" else "Edit goal",
+                    title = if (isPot) "Edit savings" else "Edit goal",
                     leading = { AppleIconBadge(icon = EditIcon) },
                     showChevron = true,
                     onClick = { viewModel.openEdit(item) },
@@ -642,6 +667,7 @@ private fun GoalWalletPickerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = ezSheetContainerColor(),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(

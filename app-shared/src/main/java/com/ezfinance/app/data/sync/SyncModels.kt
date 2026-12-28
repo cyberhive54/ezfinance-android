@@ -8,18 +8,16 @@ import kotlinx.serialization.Serializable
 val DEFAULT_CLOUDFLARE_SYNC_URL: String
     get() = PlatformRuntime.backendOrNull()?.cloud?.defaultSyncServerUrl ?: ""
 
-/** No default relays in the offline edition; shared sync types stay compatible with paid data. */
-val DEFAULT_NOSTR_RELAYS: List<String>
-    get() = PlatformRuntime.backendOrNull()?.cloud?.defaultNostrRelays ?: emptyList()
-
 enum class GroupSyncMode(val key: String) {
     LOCAL("local"),
-    NOSTR("nostr"),
-    NOSTR_DRIVE("nostr_drive");
+    NOSTR("nostr");
 
     companion object {
-        fun fromKey(raw: String?): GroupSyncMode =
-            entries.firstOrNull { it.key == raw } ?: LOCAL
+        /** Legacy persisted "nostr_drive" profiles stay live as normal online groups. */
+        fun fromKey(raw: String?): GroupSyncMode = when (raw) {
+            NOSTR.key, "nostr_drive" -> NOSTR
+            else -> LOCAL
+        }
     }
 }
 
@@ -68,36 +66,20 @@ data class LocalDeviceIdentity(
 )
 
 @Serializable
-data class ReceiptPointer(
-    val driveFileId: String,
-    val sha256Hex: String,
-    val mimeType: String = "image/jpeg",
-    val encrypted: Boolean = true,
-    val sizeBytes: Long = 0L,
-    val fileName: String = "receipt.jpg",
-)
-
-@Serializable
 data class GroupSyncProfile(
     val groupId: String,
     val syncMode: String = GroupSyncMode.LOCAL.key,
     val groupSecretHex: String = "",
-    val channelTag: String = "",
     val inviteCode: String = "",
-    val driveFolderId: String? = null,
-    val driveFolderUrl: String? = null,
-    val encryptDriveReceipts: Boolean = true,
     val keyEpoch: Int = 1,
     val approvedMemberPubKeys: List<String> = emptyList(),
     val adminPubKeyHex: String? = null,
     val lastSyncedEpochSec: Long = 0L,
-    val relays: List<String> = DEFAULT_NOSTR_RELAYS,
     val createdAtMs: Long = System.currentTimeMillis(),
     val inviteExpiryDays: Int? = null,
     val inviteCreatedAtMs: Long = System.currentTimeMillis(),
     /** "all" | "own" | "after_join" */
     val oldRecordsPolicy: String = "all",
-    val autoSync: Boolean = true,
     /** Random 256-bit bearer token kept locally (only SHA-256 hash stored on Cloudflare D1). */
     val authToken: String = "",
     /** Last pulled server sequence ID (`group_ops.id`) for incremental sync. */
@@ -117,7 +99,7 @@ data class GroupSyncProfile(
 
 /**
  * Immutable append-only group operation (CRDT event-log entry).
- * Identical wire format across Nostr relays, Google Drive JSON archive, and `.ezgroup` delta files.
+ * Shared wire format across the Cloudflare sync Worker, Google Drive JSON archive, and `.ezgroup` delta files.
  */
 @Serializable
 data class GroupOp(
@@ -132,7 +114,6 @@ data class GroupOp(
     val payloadJson: String,
     val signature: String,
     val syncState: String = OpSyncState.LOCAL_ONLY.key,
-    val receiptPointer: ReceiptPointer? = null,
     val deviceId: String = "",
     val schemaVersion: Int = 1,
 ) {
@@ -155,15 +136,6 @@ data class HlcClock(
 }
 
 @Serializable
-data class RelayConfig(
-    val url: String,
-    val enabled: Boolean = true,
-    val isDefault: Boolean = false,
-    val lastOkAtMs: Long = 0L,
-    val lastError: String? = null,
-)
-
-@Serializable
 data class SyncBackupPrefs(
     val driveAutoBackupEnabled: Boolean = false,
     val driveMirrorReceipts: Boolean = true,
@@ -171,20 +143,26 @@ data class SyncBackupPrefs(
     val lastDriveBackupName: String? = null,
     val lastLocalBackupAtMs: Long = 0L,
     val recoveryPhraseSaved: Boolean = false,
-    val advancedSelfHostedEnabled: Boolean = false,
-    val backgroundSyncEnabled: Boolean = true,
     val syncServerUrl: String = DEFAULT_CLOUDFLARE_SYNC_URL,
 )
 
 sealed interface GroupSyncStatus {
     data object OfflineOnly : GroupSyncStatus
     data object Connecting : GroupSyncStatus
-    data class Live(val connectedRelays: Int, val driveLinked: Boolean = false) : GroupSyncStatus
+    data class Live(val connectedRelays: Int) : GroupSyncStatus
     data class Syncing(val pendingOps: Int) : GroupSyncStatus
     data class OfflineQueued(val pendingOps: Int) : GroupSyncStatus
-    data object DriveNeedsLink : GroupSyncStatus
     data class Error(val message: String) : GroupSyncStatus
 }
+
+enum class OnlineSyncBannerState { IDLE, SYNCING, PENDING, OFFLINE, FAILED, SYNCED }
+
+/** Aggregated online-group sync status shown as the Home screen badge. */
+data class OnlineSyncSummary(
+    val state: OnlineSyncBannerState = OnlineSyncBannerState.IDLE,
+    val pendingCount: Int = 0,
+    val message: String = "",
+)
 
 @Serializable
 data class BackupManifest(

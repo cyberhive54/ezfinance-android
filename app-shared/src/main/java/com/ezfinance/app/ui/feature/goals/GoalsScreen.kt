@@ -42,33 +42,33 @@ import com.ezfinance.app.data.model.PriorityRow
 import com.ezfinance.app.data.repository.DerivedGoalStatus
 import com.ezfinance.app.data.repository.GoalItem
 import com.ezfinance.app.data.repository.isSavingsPot
+import com.ezfinance.app.domain.tier.CapKind
 import com.ezfinance.app.ui.common.AppleGroupedCard
 import com.ezfinance.app.ui.common.AppleHeroCard
 import com.ezfinance.app.ui.common.AppleIconBadge
 import com.ezfinance.app.ui.common.AppleProgressBar
 import com.ezfinance.app.ui.common.AppleSectionHeader
-import com.ezfinance.app.ui.common.AppleSegmentedControl
 import com.ezfinance.app.ui.common.AppleStatusPill
 import com.ezfinance.app.ui.common.AppleTnumStyle
 import com.ezfinance.app.ui.common.EZEmptyState
-import com.ezfinance.app.ui.common.EZErrorState
-import com.ezfinance.app.ui.common.EZSkeleton
-import com.ezfinance.app.domain.tier.CapKind
 import com.ezfinance.app.ui.common.HubPillFab
-import com.ezfinance.app.ui.feature.pro.CapGateDialogHost
-import com.ezfinance.app.ui.feature.pro.CapReadOnlyPill
-import com.ezfinance.app.ui.feature.pro.LocalEffectiveAccess
-import com.ezfinance.app.ui.feature.pro.readOnlyCapIds
-import com.ezfinance.app.ui.feature.pro.rememberCapGateState
 import com.ezfinance.app.ui.common.LocalFormatPreferences
 import com.ezfinance.app.ui.common.MultiCurrencySummaryRow
-import com.ezfinance.app.ui.common.PlusIcon
 import com.ezfinance.app.ui.common.Pressable
 import com.ezfinance.app.ui.common.TargetIcon
 import com.ezfinance.app.ui.common.WalletIcon
 import com.ezfinance.app.ui.common.money
 import com.ezfinance.app.ui.common.planningIconForKey
 import com.ezfinance.app.ui.common.resolvePlanningColor
+import com.ezfinance.app.ui.feature.plan.LocalPlanChrome
+import com.ezfinance.app.ui.feature.plan.PlanPage
+import com.ezfinance.app.ui.feature.plan.PlanSubpageError
+import com.ezfinance.app.ui.feature.plan.PlanSubpageSkeleton
+import com.ezfinance.app.ui.feature.pro.CapGateDialogHost
+import com.ezfinance.app.ui.feature.pro.CapReadOnlyPill
+import com.ezfinance.app.ui.feature.pro.LocalEffectiveAccess
+import com.ezfinance.app.ui.feature.pro.readOnlyCapIds
+import com.ezfinance.app.ui.feature.pro.rememberCapGateState
 import com.ezfinance.app.ui.navigation.RegisterScrollChrome
 import com.ezfinance.app.ui.theme.LocalAppColors
 import com.ezfinance.app.ui.theme.LocalAppSpacing
@@ -83,8 +83,9 @@ private fun GoalKpiBand(kpis: GoalKpis, isSavingsTab: Boolean) {
     val totalTarget = kpis.target.values.sum()
     val totalSaved = kpis.saved.values.sum()
     val overallFraction = if (totalTarget > 0) (totalSaved / totalTarget).toFloat() else 0f
+    val accent = if (isSavingsTab) colors.success else colors.accent
 
-    AppleHeroCard(accentColor = if (isSavingsTab) colors.success else colors.accent) {
+    AppleHeroCard(accentColor = accent) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -100,7 +101,7 @@ private fun GoalKpiBand(kpis: GoalKpis, isSavingsTab: Boolean) {
             )
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (isSavingsTab) "Total in savings pots" else "Total saved toward goals",
+                    if (isSavingsTab) "Total savings" else "Total saved toward goals",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -110,7 +111,7 @@ private fun GoalKpiBand(kpis: GoalKpis, isSavingsTab: Boolean) {
         MultiCurrencySummaryRow(amountsByCurrency = kpis.saved)
         if (totalTarget > 0) {
             Spacer(Modifier.height(12.dp))
-            AppleProgressBar(fraction = overallFraction, color = colors.success, height = 8.dp)
+            AppleProgressBar(fraction = overallFraction.coerceIn(0f, 1f), color = accent, height = 8.dp)
         }
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -257,9 +258,9 @@ private fun GoalRow(
                 }
             }
             if (item.goal.targetAmount > 0.0) {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
                 AppleProgressBar(
-                    fraction = (item.percent / 100.0).toFloat(),
+                    fraction = (item.percent / 100.0).toFloat().coerceIn(0f, 1f),
                     color = statusColor,
                     height = 7.dp,
                 )
@@ -298,12 +299,19 @@ private fun GoalRow(
 }
 
 @Composable
-fun GoalsScreen(viewModel: GoalsViewModel, modifier: Modifier = Modifier) {
+fun GoalsScreen(
+    viewModel: GoalsViewModel,
+    modifier: Modifier = Modifier,
+    savings: Boolean = false,
+) {
     val state by viewModel.uiState.collectAsState()
     val spacing = LocalAppSpacing.current
     val prefs = LocalFormatPreferences.current
     val access = LocalEffectiveAccess.current
     val capGate = rememberCapGateState()
+    val chrome = LocalPlanChrome.current
+    val page = if (savings) PlanPage.SAVINGS else PlanPage.GOALS
+    val pageTitle = if (savings) "Savings" else "Goals"
     val activeGoalCount = state.snapshot?.goals
         ?.count { it.goal.deletedAt == null && it.goal.status != "archived" } ?: 0
     val readOnlyGoalIds = remember(state.snapshot, access) {
@@ -323,92 +331,74 @@ fun GoalsScreen(viewModel: GoalsViewModel, modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) { viewModel.load() }
     LaunchedEffect(prefs.defaultCurrency) { viewModel.setDefaultCurrency(prefs.defaultCurrency) }
 
+    fun requestCreate() {
+        capGate.requestCreate(CapKind.GOALS, activeGoalCount, access) { viewModel.openCreate(savings) }
+    }
+
     Box(modifier.fillMaxSize()) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .padding(horizontal = spacing.pageMargin, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
         when {
-            state.isLoading -> EZSkeleton(rows = 5)
-            state.error != null -> EZErrorState(message = state.error!!, onRetry = viewModel::load)
-            state.snapshot == null -> EZErrorState(
-                message = "Your goals could not be loaded.",
-                onRetry = viewModel::load,
-            )
+            state.isLoading || (state.snapshot == null && state.error == null) -> PlanSubpageSkeleton(page)
+            state.error != null -> PlanSubpageError(pageTitle, viewModel::load)
+            state.snapshot == null -> PlanSubpageError(pageTitle, viewModel::load)
             else -> {
                 val snapshot = state.snapshot!!
-                val isSavingsTab = state.activeTab == GoalsTab.SAVINGS.key
-                val tabItems = snapshot.goals.filter { isSavingsPot(it.goal) == isSavingsTab }
-                val goalsCount = snapshot.goals.count { !isSavingsPot(it.goal) }
-                val potsCount = snapshot.goals.count { isSavingsPot(it.goal) }
-
-                GoalKpiBand(
-                    kpis = goalKpis(tabItems),
-                    isSavingsTab = isSavingsTab,
-                )
-
-                AppleSegmentedControl(
-                    options = GoalsTab.entries,
-                    selected = GoalsTab.entries.firstOrNull { it.key == state.activeTab } ?: GoalsTab.GOALS,
-                    onSelect = { viewModel.selectTab(it.key) },
-                    label = { tab ->
-                        when (tab) {
-                            GoalsTab.GOALS -> "Goals ($goalsCount)"
-                            GoalsTab.SAVINGS -> "Savings Pots ($potsCount)"
-                        }
-                    },
-                )
-
-                SortControl(state, viewModel)
-
-                val sorted = sortGoals(tabItems.map { it.goal }, state.sort, snapshot.priorities)
-                val byId = tabItems.associateBy { it.goal.id }
-                val sections = goalSections(sorted.mapNotNull { byId[it.id] })
-
-                if (tabItems.isEmpty()) {
-                    EZEmptyState(
-                        icon = if (isSavingsTab) WalletIcon else TargetIcon,
-                        title = if (isSavingsTab) "No savings pots yet" else "No target goals yet",
-                        subtitle = if (isSavingsTab) {
-                            "Create open-ended pots for emergency reserves, travel funds, or tax savings."
-                        } else {
-                            "Set a target amount and deadline to watch your goals grow step by step."
-                        },
-                        primaryActionLabel = if (isSavingsTab) "Create savings pot" else "Create a goal",
-                        onPrimaryAction = {
-                            capGate.requestCreate(CapKind.GOALS, activeGoalCount, access, viewModel::openCreate)
-                        },
-                        testTag = if (isSavingsTab) "savings_empty_state" else "goals_empty_state",
+                val tabItems = snapshot.goals.filter { isSavingsPot(it.goal) == savings }
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = spacing.pageMargin, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    GoalKpiBand(
+                        kpis = goalKpis(tabItems),
+                        isSavingsTab = savings,
                     )
-                } else {
-                    LazyColumn(
-                        Modifier.fillMaxSize().weight(1f),
-                        state = listState,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(bottom = 104.dp),
-                    ) {
-                        listOf(GoalSection.ACTIVE, GoalSection.COMPLETED, GoalSection.ARCHIVED).forEach { section ->
-                            val entries = sections[section].orEmpty()
-                            if (entries.isNotEmpty()) {
-                                item(key = "goal_section_${section.name}") {
-                                    AppleSectionHeader(
-                                        title = when (section) {
-                                            GoalSection.ACTIVE -> "Active"
-                                            GoalSection.COMPLETED -> "Completed"
-                                            GoalSection.ARCHIVED -> "Archived"
-                                        },
-                                    )
-                                }
-                                items(entries, key = { it.goal.id }) { entry ->
-                                    GoalRow(
-                                        entry,
-                                        snapshot.priorities,
-                                        state.today,
-                                        isReadOnly = entry.goal.id in readOnlyGoalIds,
-                                    ) {
-                                        viewModel.openDetail(entry.goal.id)
+                    SortControl(state, viewModel)
+                    val sorted = sortGoals(tabItems.map { it.goal }, state.sort, snapshot.priorities)
+                    val byId = tabItems.associateBy { it.goal.id }
+                    val sections = goalSections(sorted.mapNotNull { byId[it.id] })
+
+                    if (tabItems.isEmpty()) {
+                        EZEmptyState(
+                            icon = if (savings) WalletIcon else TargetIcon,
+                            title = if (savings) "No savings yet" else "No target goals yet",
+                            subtitle = if (savings) {
+                                "Create savings for emergency reserves, travel funds, or tax savings."
+                            } else {
+                                "Set a target amount and deadline to watch your goals grow step by step."
+                            },
+                            primaryActionLabel = if (savings) "Add savings" else "Create a goal",
+                            onPrimaryAction = { requestCreate() },
+                            testTag = if (savings) "savings_empty_state" else "goals_empty_state",
+                        )
+                    } else {
+                        LazyColumn(
+                            Modifier.fillMaxWidth().weight(1f),
+                            state = listState,
+                            contentPadding = PaddingValues(bottom = 104.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            listOf(GoalSection.ACTIVE, GoalSection.COMPLETED, GoalSection.ARCHIVED).forEach { section ->
+                                val entries = sections[section].orEmpty()
+                                if (entries.isNotEmpty()) {
+                                    item(key = "goal_section_${section.name}") {
+                                        AppleSectionHeader(
+                                            title = when (section) {
+                                                GoalSection.ACTIVE -> "Active"
+                                                GoalSection.COMPLETED -> "Completed"
+                                                GoalSection.ARCHIVED -> "Archived"
+                                            },
+                                        )
+                                    }
+                                    items(entries, key = { it.goal.id }) { entry ->
+                                        GoalRow(
+                                            entry,
+                                            snapshot.priorities,
+                                            state.today,
+                                            isReadOnly = entry.goal.id in readOnlyGoalIds,
+                                        ) {
+                                            viewModel.openDetail(entry.goal.id)
+                                        }
                                     }
                                 }
                             }
@@ -417,17 +407,15 @@ fun GoalsScreen(viewModel: GoalsViewModel, modifier: Modifier = Modifier) {
                 }
             }
         }
-    }
-    if (!state.isLoading && state.error == null && state.snapshot != null) {
-        val savingsTab = state.activeTab == GoalsTab.SAVINGS.key
-        HubPillFab(
-            label = if (savingsTab) "New savings pot" else "New goal",
-            onClick = {
-                capGate.requestCreate(CapKind.GOALS, activeGoalCount, access, viewModel::openCreate)
-            },
-            testTag = "goals_pill_fab",
-        )
-    }
+        if (!state.isLoading && state.error == null && state.snapshot != null) {
+            HubPillFab(
+                label = if (savings) "Savings" else "New goal",
+                onClick = { requestCreate() },
+                testTag = "goals_pill_fab",
+                bottomOffset = 44.dp,
+                applyNavigationBarInset = true,
+            )
+        }
     }
 
     CapGateDialogHost(state = capGate, access = access)

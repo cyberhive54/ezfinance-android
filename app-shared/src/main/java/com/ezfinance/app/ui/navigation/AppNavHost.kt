@@ -1,6 +1,8 @@
 package com.ezfinance.app.ui.navigation
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.AnimatedContent
@@ -42,6 +44,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -52,7 +55,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -85,6 +87,8 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -143,6 +147,7 @@ import com.ezfinance.app.ui.common.REDUCED_MOTION_DURATION_MS
 import com.ezfinance.app.ui.common.motionSpec
 import com.ezfinance.app.ui.feature.accounts.AccountsScreen
 import com.ezfinance.app.ui.feature.accounts.AccountsViewModel
+import com.ezfinance.app.ui.feature.accounts.WalletDetailRoute
 import com.ezfinance.app.ui.feature.analytics.AnalyticsScreen
 import com.ezfinance.app.ui.feature.analytics.AnalyticsViewModel
 import com.ezfinance.app.ui.feature.bills.BillsScreen
@@ -162,7 +167,15 @@ import com.ezfinance.app.ui.feature.onboarding.OnboardingScreen
 import com.ezfinance.app.ui.feature.overview.CustomizeHomeSheet
 import com.ezfinance.app.ui.feature.overview.OverviewScreen
 import com.ezfinance.app.ui.feature.overview.OverviewViewModel
+import com.ezfinance.app.ui.feature.plan.PlanBillsView
+import com.ezfinance.app.ui.feature.plan.PlanChromeState
+import com.ezfinance.app.ui.feature.plan.PlanHubScreen
+import com.ezfinance.app.ui.feature.plan.PlanHubViewModel
+import com.ezfinance.app.ui.feature.plan.PlanPage
+import com.ezfinance.app.ui.feature.plan.PlanPageMenuOverlay
 import com.ezfinance.app.ui.feature.plan.PlanScreen
+import com.ezfinance.app.ui.feature.plan.planPageForRoute
+import com.ezfinance.app.ui.feature.plan.rememberPlanChromeState
 import com.ezfinance.app.ui.feature.reports.ReportsExportSheet
 import com.ezfinance.app.ui.feature.reports.ReportsScreen
 import com.ezfinance.app.ui.feature.reports.ReportsViewModel
@@ -183,6 +196,13 @@ import com.ezfinance.app.ui.feature.pro.PaywallSheet
 import com.ezfinance.app.ui.feature.pro.ProSettingsScreen
 import com.ezfinance.app.ui.feature.settings.SettingsScreen
 import com.ezfinance.app.ui.feature.shared.SharedScreen
+import com.ezfinance.app.ui.feature.shared.SharedSubpageScaffold
+import com.ezfinance.app.ui.feature.shared.SharedGroupsTab
+import com.ezfinance.app.ui.feature.shared.SharedPeopleTab
+import com.ezfinance.app.ui.feature.shared.SharedUpdatesTab
+import com.ezfinance.app.ui.feature.shared.SharedIcons
+import com.ezfinance.app.ui.feature.shared.SendReminderSheet
+import com.ezfinance.app.ui.feature.shared.rememberSharedRefreshSignal
 import com.ezfinance.app.data.repository.ProfileRepository
 import com.ezfinance.app.ui.common.LocalFormatPreferences
 import com.ezfinance.app.ui.common.formatPreferencesOf
@@ -423,6 +443,121 @@ private fun SettingsHeaderPill(
     }
 }
 
+/** Plan subpage header: back pill replacing the hamburger (returns to Plan hub). */
+@Composable
+private fun PlanHeaderBackPill(
+    backdrop: Backdrop,
+    onClick: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Pressable(
+        onClick = onClick,
+        modifier = Modifier.testTag("plan_header_back"),
+    ) {
+        GlassSurface(backdrop = backdrop, shape = com.kyant.shapes.Capsule()) {
+            Row(
+                Modifier
+                    .height(44.dp)
+                    .padding(start = 8.dp, end = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Icon(
+                    SharedIcons.ChevronDown,
+                    contentDescription = "Back to Plan",
+                    tint = scheme.onSurface,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .graphicsLayer { rotationZ = 90f },
+                )
+                Text(
+                    "Plan",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = scheme.onSurface,
+                )
+            }
+        }
+    }
+}
+
+/** Centered liquid title dropdown pill on Plan subpages. */
+@Composable
+private fun PlanTitleSelectorPill(
+    chrome: PlanChromeState,
+    onMeasuredBottomPx: (Int) -> Unit,
+    onClick: () -> Unit,
+) {
+    val colors = LocalAppColors.current
+    val scheme = MaterialTheme.colorScheme
+    val shape = com.kyant.shapes.Capsule()
+    Pressable(
+        onClick = onClick,
+        modifier = Modifier
+            .testTag("plan_title_selector")
+            .onGloballyPositioned { coords -> onMeasuredBottomPx(coords.boundsInRoot().bottom.toInt()) },
+    ) {
+        Box(
+            Modifier
+                .widthIn(max = 190.dp)
+                .height(38.dp)
+                .clip(shape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            scheme.surface.copy(alpha = 0.96f),
+                            colors.accentSoft.copy(alpha = 0.75f),
+                        ),
+                    ),
+                )
+                .border(1.dp, colors.accent.copy(alpha = 0.24f), shape)
+                .padding(start = 14.dp, end = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    chrome.title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, lineHeight = 20.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = scheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Icon(
+                    SharedIcons.ChevronDown,
+                    contentDescription = "Switch Plan page",
+                    tint = colors.accentStrong,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .graphicsLayer { rotationZ = if (chrome.menuOpen) 180f else 0f },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlanHeaderReveal(
+    visible: Boolean,
+    modifier: Modifier,
+    enter: EnterTransition,
+    exit: ExitTransition,
+    content: @Composable () -> Unit,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = enter,
+        exit = exit,
+    ) {
+        content()
+    }
+}
+
 /** One NavHost, one back stack, fixed dock + collapsing header + selector bar. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -564,8 +699,9 @@ fun AppNavHost(
     var pendingTxVoice by remember { mutableStateOf<VoiceParse?>(null) }
     var pendingTxDirection by remember { mutableStateOf<String?>(null) }
     var pendingTxCategory by remember { mutableStateOf<String?>(null) }
-    var pendingSharedTab by remember { mutableStateOf<com.ezfinance.app.ui.feature.shared.SharedTab?>(null) }
-    var pendingPlanTab by remember { mutableStateOf<PlanTab?>(null) }
+    val planChrome = rememberPlanChromeState()
+    var pendingPlanPage by remember { mutableStateOf<PlanPage?>(null) }
+    var planMenuAnchorTopPx by remember { mutableStateOf(0) }
     var pendingTxEditId by remember { mutableStateOf<String?>(null) }
     var pendingTxTransferAccountId by remember { mutableStateOf<String?>(null) }
     var pendingGroupVoice by remember { mutableStateOf<VoiceParse?>(null) }
@@ -581,13 +717,19 @@ fun AppNavHost(
     fun navigateTo(target: String) {
         var dest = target
         if (dest == Routes.GROUPS) {
-            pendingSharedTab = com.ezfinance.app.ui.feature.shared.SharedTab.GROUPS
-            dest = Routes.SHARED
+            dest = Routes.SHARED_GROUPS
         }
-        // Plan hub: legacy planning routes open Plan with the matching tab selected.
-        planTabForRoute(dest)?.let { tab ->
-            pendingPlanTab = tab
+        // Plan hub: legacy planning routes open Plan with the matching subpage selected.
+        val mappedPlanPage = planPageForRoute(dest)
+        if (mappedPlanPage != null) {
+            pendingPlanPage = mappedPlanPage
             dest = Routes.PLAN
+        } else if (target == Routes.PLAN) {
+            if (current == Routes.PLAN) {
+                planChrome.openHub()
+                return
+            }
+            pendingPlanPage = PlanPage.HUB
         }
         if (dest == Routes.IMPORT || isSettingsRoute(dest)) {
             navController.navigate(dest)
@@ -618,6 +760,31 @@ fun AppNavHost(
     }
 
     fun onHubTap(hub: String) = navigateTo(DockGraph.root(hub))
+
+    fun sharedSectionRouteFor(tab: com.ezfinance.app.ui.feature.shared.SharedTab): String = when (tab) {
+        com.ezfinance.app.ui.feature.shared.SharedTab.GROUPS -> Routes.SHARED_GROUPS
+        com.ezfinance.app.ui.feature.shared.SharedTab.CONTACTS -> Routes.SHARED_PEOPLE
+        com.ezfinance.app.ui.feature.shared.SharedTab.ANALYTICS -> Routes.SHARED_ANALYTICS
+        com.ezfinance.app.ui.feature.shared.SharedTab.ACTIVITY -> Routes.SHARED_UPDATES
+        else -> Routes.SHARED
+    }
+
+    fun navigateSharedSection(tab: com.ezfinance.app.ui.feature.shared.SharedTab) {
+        val route = sharedSectionRouteFor(tab)
+        if (route == Routes.SHARED) return
+        val active = navController.currentBackStackEntry?.destination?.route ?: current
+        if (active == route) return
+        navController.navigate(route) {
+            popUpTo(Routes.SHARED) { inclusive = false }
+            launchSingleTop = true
+        }
+    }
+
+    fun goSharedHome() {
+        if (!navController.popBackStack(Routes.SHARED, inclusive = false)) {
+            navController.navigate(Routes.SHARED) { launchSingleTop = true }
+        }
+    }
 
     LaunchedEffect(themePrefs.palette, themePrefs.mode, themePrefs.amoled) {
         WidgetUpdater.refreshAllAsync(themeContext)
@@ -668,7 +835,6 @@ fun AppNavHost(
         when {
             parse.groupId != null -> pendingGroupVoice = parse
             parse.contactName != null -> {
-                pendingSharedTab = com.ezfinance.app.ui.feature.shared.SharedTab.LEDGER
                 navigateTo(Routes.SHARED)
             }
             else -> {
@@ -679,9 +845,15 @@ fun AppNavHost(
     }
 
     val isSettings = isSettingsRoute(current)
-    val isFullScreenShared = isFullScreenSharedRoute(current) || isFullScreenCaptureRoute(current)
+    val isFullScreenShared = isFullScreenSharedRoute(current) || isFullScreenCaptureRoute(current) || isFullScreenWalletRoute(current)
     val hubCurrent = hubRouteFor(current)
     val selectedHub = DockGraph.hubFor(hubCurrent)
+    val isPlanSubpage = current == Routes.PLAN && planChrome.isSubpage
+    val planDockProgress by animateFloatAsState(
+        targetValue = if (isPlanSubpage) 1f else 0f,
+        animationSpec = if (reduceMotion) tween(REDUCED_MOTION_DURATION_MS) else tween(360),
+        label = "plan-dock-hide",
+    )
     // Fixed header: content top padding never animates on scroll (no up/down push).
     val contentTopPadding = if (isFullScreenShared) 0.dp else statusTopDp + 68.dp
     // Keyboard up: dock + Munim hide behind it.
@@ -854,15 +1026,100 @@ fun AppNavHost(
                                 )
                             },
                             onNavigate = ::navigateTo,
+                            onOpenWallet = { walletId ->
+                                navController.navigate(walletDetailRoute(walletId)) { launchSingleTop = true }
+                            },
                             onTransferWallet = { wallet ->
                                 pendingTxTransferAccountId = wallet.id
                                 navigateTo(Routes.TRANSACTIONS)
                             },
                         )
                     }
+                    composable(Routes.WALLET_DETAIL) { backStackEntry ->
+                        val walletId = backStackEntry.arguments?.getString("walletId").orEmpty()
+                        WalletDetailRoute(
+                            viewModel = viewModel {
+                                AccountsViewModel(
+                                    repository = AccountsRepository(),
+                                    initialDefaultCurrency = formatPreferencesOf(themePrefs).defaultCurrency,
+                                )
+                            },
+                            initialWalletId = walletId,
+                            onBack = {
+                                if (!navController.popBackStack(Routes.ACCOUNTS, inclusive = false)) {
+                                    navController.navigate(Routes.ACCOUNTS) { launchSingleTop = true }
+                                }
+                            },
+                            onTransferWallet = { wallet ->
+                                pendingTxTransferAccountId = wallet.id
+                                navController.navigate(Routes.TRANSACTIONS) { launchSingleTop = true }
+                            },
+                        )
+                    }
                     composable(Routes.SHARED) {
                         SharedScreen(
-                            analyticsContent = { onOpenPeopleTab ->
+                            onOpenGroup = { groupId -> navController.navigate(groupDetailRoute(groupId)) },
+                            onOpenNewGroup = { navController.navigate(Routes.NEW_GROUP) },
+                            onOpenAddExpense = { groupId -> navController.navigate(groupAddExpenseRoute(groupId, "")) },
+                            onOpenAddFriend = { navController.navigate(Routes.ADD_FRIEND) },
+                            onOpenJoinGroup = { navController.navigate(Routes.JOIN_GROUP) },
+                            onOpenFriend = { key -> navController.navigate(friendDetailRoute(key)) },
+                            onOpenSettle = { groupId, from, to, amount ->
+                                navController.navigate(groupSettleRoute(groupId, from, to, amount))
+                            },
+                            onOpenSubpage = { tab -> navigateSharedSection(tab) },
+                        )
+                    }
+                    composable(Routes.SHARED_GROUPS) {
+                        val refreshSignal = rememberSharedRefreshSignal()
+                        SharedSubpageScaffold(
+                            section = com.ezfinance.app.ui.feature.shared.SharedTab.GROUPS,
+                            onBack = { goSharedHome() },
+                            onSelectSection = { tab -> navigateSharedSection(tab) },
+                        ) {
+                            SharedGroupsTab(
+                                refreshSignal = refreshSignal,
+                                onOpenGroup = { groupId -> navController.navigate(groupDetailRoute(groupId)) },
+                                onNewGroup = { navController.navigate(Routes.NEW_GROUP) },
+                            )
+                        }
+                    }
+                    composable(Routes.SHARED_PEOPLE) {
+                        val refreshSignal = rememberSharedRefreshSignal()
+                        var reminderTarget by remember {
+                            mutableStateOf<Triple<String, String, String>?>(null)
+                        }
+                        SharedSubpageScaffold(
+                            section = com.ezfinance.app.ui.feature.shared.SharedTab.CONTACTS,
+                            onBack = { goSharedHome() },
+                            onSelectSection = { tab -> navigateSharedSection(tab) },
+                        ) {
+                            SharedPeopleTab(
+                                refreshSignal = refreshSignal,
+                                onOpenGroup = { groupId -> navController.navigate(groupDetailRoute(groupId)) },
+                                onOpenFriend = { key -> navController.navigate(friendDetailRoute(key)) },
+                                onAddFriend = { navController.navigate(Routes.ADD_FRIEND) },
+                                onRemind = { person, group, amt ->
+                                    reminderTarget = Triple(person, group, amt)
+                                },
+                            )
+                        }
+                        reminderTarget?.let { target ->
+                            SendReminderSheet(
+                                personName = target.first,
+                                groupName = target.second,
+                                amountFormatted = target.third,
+                                onDismiss = { reminderTarget = null },
+                            )
+                        }
+                    }
+                    composable(Routes.SHARED_ANALYTICS) {
+                        SharedSubpageScaffold(
+                            section = com.ezfinance.app.ui.feature.shared.SharedTab.ANALYTICS,
+                            onBack = { goSharedHome() },
+                            onSelectSection = { tab -> navigateSharedSection(tab) },
+                        ) {
+                            Box(Modifier.fillMaxSize()) {
                                 val analyticsContext = LocalContext.current
                                 val analyticsSettingsRepo = remember(analyticsContext) {
                                     SettingsRepository(analyticsContext, ThemeStore(analyticsContext))
@@ -879,7 +1136,9 @@ fun AppNavHost(
                                 InsightsScreen(
                                     onOpenExportImport = { analyticsReportsVm.openExport() },
                                     onOpenGroup = { groupId -> navController.navigate(groupDetailRoute(groupId)) },
-                                    onOpenPeopleBreakdown = onOpenPeopleTab,
+                                    onOpenPeopleBreakdown = {
+                                        navigateSharedSection(com.ezfinance.app.ui.feature.shared.SharedTab.CONTACTS)
+                                    },
                                 )
                                 if (analyticsReportsState.showExport) {
                                     ReportsExportSheet(
@@ -887,20 +1146,21 @@ fun AppNavHost(
                                         onDismiss = analyticsReportsVm::dismissExport,
                                     )
                                 }
-                            },
-                            onOpenGroup = { groupId -> navController.navigate(groupDetailRoute(groupId)) },
-                            onOpenNewGroup = { navController.navigate(Routes.NEW_GROUP) },
-                            onOpenAddExpense = { groupId -> navController.navigate(groupAddExpenseRoute(groupId, "")) },
-                            onOpenAddFriend = { navController.navigate(Routes.ADD_FRIEND) },
-                            onOpenJoinGroup = { navController.navigate(Routes.JOIN_GROUP) },
-                            onOpenFriend = { key -> navController.navigate(friendDetailRoute(key)) },
-                            onOpenSettle = { groupId, from, to, amount ->
-                                navController.navigate(groupSettleRoute(groupId, from, to, amount))
-                            },
-                            initialTab = pendingSharedTab ?: com.ezfinance.app.ui.feature.shared.SharedTab.LEDGER,
-                            requestedTab = pendingSharedTab,
-                            onRequestedTabConsumed = { pendingSharedTab = null },
-                        )
+                            }
+                        }
+                    }
+                    composable(Routes.SHARED_UPDATES) {
+                        val refreshSignal = rememberSharedRefreshSignal()
+                        SharedSubpageScaffold(
+                            section = com.ezfinance.app.ui.feature.shared.SharedTab.ACTIVITY,
+                            onBack = { goSharedHome() },
+                            onSelectSection = { tab -> navigateSharedSection(tab) },
+                        ) {
+                            SharedUpdatesTab(
+                                refreshSignal = refreshSignal,
+                                onOpenGroup = { groupId -> navController.navigate(groupDetailRoute(groupId)) },
+                            )
+                        }
                     }
                     composable(Routes.INSIGHTS) {
                         val analyticsContext = LocalContext.current
@@ -925,8 +1185,7 @@ fun AppNavHost(
                     }
                     composable(Routes.GROUPS) {
                         LaunchedEffect(Unit) {
-                            pendingSharedTab = com.ezfinance.app.ui.feature.shared.SharedTab.GROUPS
-                            navController.navigate(Routes.SHARED) {
+                            navController.navigate(Routes.SHARED_GROUPS) {
                                 popUpTo(Routes.GROUPS) { inclusive = true }
                                 launchSingleTop = true
                             }
@@ -1008,6 +1267,11 @@ fun AppNavHost(
                             },
                             onOpenJoinGroup = { navController.navigate(Routes.JOIN_GROUP) },
                             onOpenOtherFriend = { otherKey -> navController.navigate(friendDetailRoute(otherKey)) },
+                            onSwitchFriend = { otherKey ->
+                                navController.navigate(friendDetailRoute(otherKey)) {
+                                    popUpTo(Routes.FRIEND_DETAIL) { inclusive = true }
+                                }
+                            },
                         )
                     }
                     composable(Routes.FRIEND_DIRECT_ENTRY) { entry ->
@@ -1080,6 +1344,11 @@ fun AppNavHost(
                             },
                             onOpenFriendProfile = { contactId ->
                                 navController.navigate(friendDetailRoute(contactId))
+                            },
+                            onSwitchGroup = { newGroupId ->
+                                navController.navigate(groupDetailRoute(newGroupId)) {
+                                    popUpTo(Routes.GROUP_DETAIL) { inclusive = true }
+                                }
                             },
                         )
                     }
@@ -1208,8 +1477,7 @@ fun AppNavHost(
                         )
                     }
                     composable(Routes.SETTINGS_ACCOUNT) {
-                        val paidCloud = PlatformRuntime.backendOrNull()?.ui?.cloudSyncScreen
-                        if (paidCloud != null) paidCloud() else ProSettingsScreen()
+                        ProSettingsScreen()
                     }
                     composable(Routes.SETTINGS_PRO) {
                         ProSettingsScreen(
@@ -1224,7 +1492,6 @@ fun AppNavHost(
                                     themeStore = themeStore,
                                     appContext = themeContext.applicationContext,
                                     emailProvider = { settingsRepository.currentEmail().orEmpty() },
-                                    signerConfigured = PlatformRuntime.backendOrNull()?.cloud?.signerBridge() != null,
                                 )
                             },
                         )
@@ -1249,15 +1516,12 @@ fun AppNavHost(
                     }
                     composable(Routes.SETTINGS_EXPORT_BACKUP) {
                         var showLegacyExport by remember { mutableStateOf(false) }
-                        var showLegacySelfHosted by remember { mutableStateOf(false) }
-                        androidx.activity.compose.BackHandler(enabled = showLegacyExport || showLegacySelfHosted) {
+                        androidx.activity.compose.BackHandler(enabled = showLegacyExport) {
                             showLegacyExport = false
-                            showLegacySelfHosted = false
                         }
                         val paidUi = PlatformRuntime.backendOrNull()?.ui
                         val backupScreen = paidUi?.backupAndSyncScreen
                         when {
-                            showLegacySelfHosted -> paidUi?.cloudSyncScreen?.invoke()
                             showLegacyExport -> ExportBackupScreen(
                                 onOpenImport = { navController.navigate(Routes.SETTINGS_IMPORT) },
                                 onWipedAllData = {
@@ -1266,7 +1530,6 @@ fun AppNavHost(
                             )
                             backupScreen != null -> backupScreen(
                                 { showLegacyExport = true },
-                                { showLegacySelfHosted = true },
                                 { navController.navigate(Routes.SETTINGS_ACCOUNT) { launchSingleTop = true } },
                                 Modifier,
                             )
@@ -1291,6 +1554,9 @@ fun AppNavHost(
                                 if (paidUi?.supportCenterScreen != null) {
                                     navController.navigate(Routes.SETTINGS_SUPPORT) { launchSingleTop = true }
                                 }
+                            },
+                            onOpenGuide = {
+                                navController.navigate(Routes.SETTINGS_GUIDE) { launchSingleTop = true }
                             },
                         )
                     }
@@ -1360,12 +1626,10 @@ fun AppNavHost(
                         }
                     }
                     composable(Routes.SETTINGS_UPDATES) {
-                        val updates = PlatformRuntime.backendOrNull()?.ui?.updatesScreen
-                        if (updates != null) {
-                            updates(Modifier)
-                        } else {
-                            HelpCentreScreen()
-                        }
+                        AboutScreen(
+                            onOpenPolicy = { navController.navigate(Routes.SETTINGS_POLICY) },
+                            onOpenLicences = { navController.navigate(Routes.SETTINGS_LICENCES) },
+                        )
                     }
                     composable(Routes.SETTINGS_ABOUT) {
                         AboutScreen(
@@ -1384,37 +1648,6 @@ fun AppNavHost(
                     }
                     composable(Routes.SETTINGS_DOCK) {
                         DockSettingsScreen(viewModel { SettingsViewModel(settingsRepository) })
-                    }
-                    composable(Routes.SETTINGS_CLOUD_SYNC) {
-                        var showLegacyExport by remember { mutableStateOf(false) }
-                        var showLegacySelfHosted by remember { mutableStateOf(false) }
-                        androidx.activity.compose.BackHandler(enabled = showLegacyExport || showLegacySelfHosted) {
-                            showLegacyExport = false
-                            showLegacySelfHosted = false
-                        }
-                        val paidUi = PlatformRuntime.backendOrNull()?.ui
-                        val backupScreen = paidUi?.backupAndSyncScreen
-                        when {
-                            showLegacySelfHosted -> paidUi?.cloudSyncScreen?.invoke()
-                            showLegacyExport -> ExportBackupScreen(
-                                onOpenImport = { navController.navigate(Routes.SETTINGS_IMPORT) },
-                                onWipedAllData = {
-                                    navController.popBackStack(Routes.OVERVIEW, inclusive = false)
-                                },
-                            )
-                            backupScreen != null -> backupScreen(
-                                { showLegacyExport = true },
-                                { showLegacySelfHosted = true },
-                                { navController.navigate(Routes.SETTINGS_ACCOUNT) { launchSingleTop = true } },
-                                Modifier,
-                            )
-                            else -> ExportBackupScreen(
-                                onOpenImport = { navController.navigate(Routes.SETTINGS_IMPORT) },
-                                onWipedAllData = {
-                                    navController.popBackStack(Routes.OVERVIEW, inclusive = false)
-                                },
-                            )
-                        }
                     }
                     composable(Routes.SETTINGS_CATEGORIES) {
                         CategoriesSettingsScreen(viewModel { TaxonomyViewModel() })
@@ -1466,10 +1699,39 @@ fun AppNavHost(
                     }
                     composable(Routes.PLAN) {
                         val defaultCurr = formatPreferencesOf(themePrefs).defaultCurrency
+                        LaunchedEffect(pendingPlanPage) {
+                            val requested = pendingPlanPage
+                            if (requested != null) {
+                                planChrome.openPage(requested)
+                                pendingPlanPage = null
+                            }
+                        }
+                        val hubVm = viewModel {
+                            PlanHubViewModel(
+                                budgetRepository = BudgetRepository(),
+                                goalsRepository = GoalsRepository(),
+                                billsRepository = BillsRepository(
+                                    signer = (PlatformRuntime.backendOrNull()?.cloud?.signerBridge() ?: HttpSignerBridge(BuildConfig.ATTACHMENTS_SIGNER_URL, signerHosts())),
+                                ),
+                                subscriptionsRepository = SubscriptionsRepository(),
+                                initialDefaultCurrency = defaultCurr,
+                            )
+                        }
+                        val hubState by hubVm.uiState.collectAsState()
+                        LaunchedEffect(defaultCurr) { hubVm.setDefaultCurrency(defaultCurr) }
+                        LaunchedEffect(planChrome.page) {
+                            if (planChrome.page == PlanPage.HUB) hubVm.load()
+                        }
                         PlanScreen(
-                            requestedTab = pendingPlanTab,
-                            onRequestedTabConsumed = { pendingPlanTab = null },
-                            budgetsContent = {
+                            chrome = planChrome,
+                            hubContent = {
+                                PlanHubScreen(
+                                    state = hubState,
+                                    onRetry = hubVm::load,
+                                    onOpenPage = { target -> planChrome.openPage(target) },
+                                )
+                            },
+                            budgetsContent = { history ->
                                 val vm = viewModel {
                                     BudgetViewModel(
                                         repository = BudgetRepository(),
@@ -1477,9 +1739,9 @@ fun AppNavHost(
                                     )
                                 }
                                 LaunchedEffect(defaultCurr) { vm.setDefaultCurrency(defaultCurr) }
-                                BudgetScreen(vm)
+                                BudgetScreen(vm, history = history)
                             },
-                            goalsContent = {
+                            goalsContent = { savings ->
                                 val vm = viewModel {
                                     GoalsViewModel(
                                         repository = GoalsRepository(),
@@ -1487,12 +1749,13 @@ fun AppNavHost(
                                     )
                                 }
                                 LaunchedEffect(defaultCurr) { vm.setDefaultCurrency(defaultCurr) }
-                                GoalsScreen(vm)
+                                GoalsScreen(vm, savings = savings)
                             },
-                            billsContent = {
+                            billsContent = { billsView ->
                                 BillsScreen(
                                     pendingBill = pendingBill,
                                     onPendingBillConsumed = { pendingBill = null },
+                                    billsView = billsView,
                                     viewModel = viewModel {
                                         BillsViewModel(
                                             BillsRepository(
@@ -1518,26 +1781,31 @@ fun AppNavHost(
                         )
                     }
                     composable(Routes.BUDGET) {
-                        val defaultCurr = formatPreferencesOf(themePrefs).defaultCurrency
-                        val vm = viewModel {
-                            BudgetViewModel(
-                                repository = BudgetRepository(),
-                                initialDefaultCurrency = defaultCurr,
-                            )
+                        LaunchedEffect(Unit) {
+                            pendingPlanPage = PlanPage.BUDGETS
+                            navController.navigate(Routes.PLAN) {
+                                popUpTo(Routes.BUDGET) { inclusive = true }
+                                launchSingleTop = true
+                            }
                         }
-                        LaunchedEffect(defaultCurr) { vm.setDefaultCurrency(defaultCurr) }
-                        BudgetScreen(vm)
                     }
                     composable(Routes.GOALS) {
-                        val defaultCurr = formatPreferencesOf(themePrefs).defaultCurrency
-                        val vm = viewModel {
-                            GoalsViewModel(
-                                repository = GoalsRepository(),
-                                initialDefaultCurrency = defaultCurr,
-                            )
+                        LaunchedEffect(Unit) {
+                            pendingPlanPage = PlanPage.GOALS
+                            navController.navigate(Routes.PLAN) {
+                                popUpTo(Routes.GOALS) { inclusive = true }
+                                launchSingleTop = true
+                            }
                         }
-                        LaunchedEffect(defaultCurr) { vm.setDefaultCurrency(defaultCurr) }
-                        GoalsScreen(vm)
+                    }
+                    composable(Routes.SAVINGS) {
+                        LaunchedEffect(Unit) {
+                            pendingPlanPage = PlanPage.SAVINGS
+                            navController.navigate(Routes.PLAN) {
+                                popUpTo(Routes.SAVINGS) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        }
                     }
                     composable(Routes.REPORTS) {
                         val reportsContext = LocalContext.current
@@ -1565,31 +1833,22 @@ fun AppNavHost(
                         )
                     }
                     composable(Routes.BILLS) {
-                        BillsScreen(
-                            pendingBill = pendingBill,
-                            onPendingBillConsumed = { pendingBill = null },
-                            viewModel = viewModel {
-                                BillsViewModel(
-                                    BillsRepository(
-                                        signer = (PlatformRuntime.backendOrNull()?.cloud?.signerBridge() ?: HttpSignerBridge(BuildConfig.ATTACHMENTS_SIGNER_URL, signerHosts())),
-                                    ),
-                                    ContactsRepository(
-                                        signer = (PlatformRuntime.backendOrNull()?.cloud?.signerBridge() ?: HttpSignerBridge(BuildConfig.ATTACHMENTS_SIGNER_URL, signerHosts())),
-                                    ),
-                                )
-                            },
-                        )
+                        LaunchedEffect(Unit) {
+                            pendingPlanPage = PlanPage.BILLS
+                            navController.navigate(Routes.PLAN) {
+                                popUpTo(Routes.BILLS) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        }
                     }
                     composable(Routes.SUBSCRIPTIONS) {
-                        val defaultCurr = formatPreferencesOf(themePrefs).defaultCurrency
-                        SubscriptionsScreen(
-                            viewModel = viewModel {
-                                SubscriptionsViewModel(
-                                    repository = SubscriptionsRepository(),
-                                    initialDefaultCurrency = defaultCurr,
-                                )
-                            },
-                        )
+                        LaunchedEffect(Unit) {
+                            pendingPlanPage = PlanPage.SUBSCRIPTIONS
+                            navController.navigate(Routes.PLAN) {
+                                popUpTo(Routes.SUBSCRIPTIONS) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        }
                     }
                 }
             }
@@ -1617,13 +1876,28 @@ fun AppNavHost(
                     onOpenUpdates = { navController.navigate(Routes.SETTINGS_UPDATES) { launchSingleTop = true } },
                 )
             } else {
-                Row(
+                Box(
                     Modifier
                         .fillMaxWidth()
                         .height(60.dp)
                         .padding(top = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    // Normal header (menu + title) slides/fades out on Plan subpages.
+                    PlanHeaderReveal(
+                        visible = !isPlanSubpage,
+                        modifier = Modifier.align(Alignment.CenterStart).fillMaxWidth(),
+                        enter = if (reduceMotion) fadeIn(tween(REDUCED_MOTION_DURATION_MS)) else
+                            fadeIn(tween(180)) + slideInHorizontally(tween(220)) { -it / 5 },
+                        exit = if (reduceMotion) fadeOut(tween(REDUCED_MOTION_DURATION_MS)) else
+                            fadeOut(tween(140)) + slideOutHorizontally(tween(200)) { -it / 5 },
+                    ) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(60.dp)
+                                .padding(end = 102.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             GlassCircleButton(
                                 backdrop = glassBackdrop,
                                 contentDescription = "Open navigation menu",
@@ -1651,6 +1925,47 @@ fun AppNavHost(
                                     .weight(1f)
                                     .semantics { heading() },
                             )
+                        }
+                    }
+
+                    // Plan subpage back pill replaces the hamburger.
+                    PlanHeaderReveal(
+                        visible = isPlanSubpage,
+                        modifier = Modifier.align(Alignment.CenterStart),
+                        enter = if (reduceMotion) fadeIn(tween(REDUCED_MOTION_DURATION_MS)) else
+                            fadeIn(tween(180)) + slideInHorizontally(tween(220)) { -it / 3 },
+                        exit = if (reduceMotion) fadeOut(tween(REDUCED_MOTION_DURATION_MS)) else
+                            fadeOut(tween(120)) + slideOutHorizontally(tween(180)) { -it / 3 },
+                    ) {
+                        PlanHeaderBackPill(backdrop = glassBackdrop, onClick = { planChrome.openHub() })
+                    }
+
+                    // Plan subpage centered title dropdown.
+                    PlanHeaderReveal(
+                        visible = isPlanSubpage,
+                        modifier = Modifier.align(Alignment.Center),
+                        enter = if (reduceMotion) fadeIn(tween(REDUCED_MOTION_DURATION_MS)) else
+                            fadeIn(tween(180)) + scaleIn(tween(200), initialScale = 0.92f),
+                        exit = if (reduceMotion) fadeOut(tween(REDUCED_MOTION_DURATION_MS)) else
+                            fadeOut(tween(120)) + scaleOut(tween(160), targetScale = 0.94f),
+                    ) {
+                        PlanTitleSelectorPill(
+                            chrome = planChrome,
+                            onMeasuredBottomPx = { planMenuAnchorTopPx = it },
+                            onClick = { planChrome.toggleMenu() },
+                        )
+                    }
+
+                    // Inbox + Settings slide right/fade out on Plan subpages.
+                    PlanHeaderReveal(
+                        visible = !isPlanSubpage,
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                        enter = if (reduceMotion) fadeIn(tween(REDUCED_MOTION_DURATION_MS)) else
+                            fadeIn(tween(160)) + slideInHorizontally(tween(200)) { it / 2 },
+                        exit = if (reduceMotion) fadeOut(tween(REDUCED_MOTION_DURATION_MS)) else
+                            fadeOut(tween(140)) + slideOutHorizontally(tween(220)) { it },
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             GlassCircleButton(
                                 backdrop = glassBackdrop,
                                 contentDescription = "Inbox & notifications",
@@ -1659,7 +1974,7 @@ fun AppNavHost(
                                 onClick = { navigateTo(Routes.INBOX) },
                             ) {
                                 Icon(
-                                    Icons.Filled.Notifications,
+                                    SharedIcons.InboxLetter,
                                     contentDescription = "Inbox & notifications",
                                     tint = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(20.dp),
@@ -1680,6 +1995,8 @@ fun AppNavHost(
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
+                        }
+                    }
                 }
             }
         }
@@ -1698,13 +2015,16 @@ fun AppNavHost(
                     Modifier
                         .align(Alignment.BottomStart)
                         .fillMaxWidth()
-                        .offset(y = dockSlideY),
+                        .graphicsLayer {
+                            translationY = dockSlideY.toPx() + planDockProgress * 132.dp.toPx()
+                            alpha = 1f - planDockProgress
+                        },
                 ) {
                     if (USE_LEGACY_DOCK) {
                         FixedDock(
                             backdrop = glassBackdrop,
                             selectedHub = if (selectedHub == null) null else legacyHubFor(selectedHub),
-                            onHubTap = { legacyHub -> navigateTo(legacyHubRoot(legacyHub)) },
+                            onHubTap = { legacyHub -> if (!isPlanSubpage) navigateTo(legacyHubRoot(legacyHub)) },
                             material = dockMaterial,
                             shape = dockShape,
                             puckStyle = puckStyle,
@@ -1715,9 +2035,9 @@ fun AppNavHost(
                             puckBorderWidthDp = themePrefs.puckBorderWidthDp,
                             puckBorderOpacityPct = themePrefs.puckBorderOpacityPct,
                             modifier = Modifier.fillMaxWidth(),
-                            onCenterPlusClick = { openQuickAdd(QuickAddIntent.NONE) },
+                            onCenterPlusClick = { if (!isPlanSubpage) openQuickAdd(QuickAddIntent.NONE) },
                             collapseFraction = dockCompactProgress,
-                            onCollapsedPlusClick = { openQuickAdd(QuickAddIntent.NONE) },
+                            onCollapsedPlusClick = { if (!isPlanSubpage) openQuickAdd(QuickAddIntent.NONE) },
                         )
                     } else {
                         Row(
@@ -1728,7 +2048,7 @@ fun AppNavHost(
                             CompactDock(
                                 backdrop = glassBackdrop,
                                 selectedHub = selectedHub,
-                                onHubTap = ::onHubTap,
+                                onHubTap = { hub -> if (!isPlanSubpage) onHubTap(hub) },
                                 material = dockMaterial,
                                 shape = dockShape,
                                 puckStyle = puckStyle,
@@ -1743,7 +2063,7 @@ fun AppNavHost(
                             )
                             DockPlusButton(
                                 backdrop = glassBackdrop,
-                                onClick = { openQuickAdd(QuickAddIntent.NONE) },
+                                onClick = { if (!isPlanSubpage) openQuickAdd(QuickAddIntent.NONE) },
                             )
                         }
                     }
@@ -1753,6 +2073,21 @@ fun AppNavHost(
 
 
       } // end blurred content wrapper
+
+        // Plan contextual selector overlay + back handling for subpages.
+        BackHandler(enabled = current == Routes.PLAN && planChrome.menuOpen) {
+            planChrome.closeMenu()
+        }
+        BackHandler(enabled = current == Routes.PLAN && planChrome.isSubpage && !planChrome.menuOpen) {
+            planChrome.openHub()
+        }
+        if (current == Routes.PLAN && planChrome.menuOpen && !isLocked) {
+            PlanPageMenuOverlay(
+                chrome = planChrome,
+                anchorTopPx = planMenuAnchorTopPx,
+                onDismiss = { planChrome.closeMenu() },
+            )
+        }
 
         // Gear long-press quick menu (Settings redesign): scrim + liquid popup
         // anchored to the gear corner, spring-expanding from that origin.

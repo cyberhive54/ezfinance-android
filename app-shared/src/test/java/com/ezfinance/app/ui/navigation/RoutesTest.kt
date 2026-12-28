@@ -9,13 +9,14 @@ class RoutesTest {
 
     @Test
     fun `graph has unified hub roots plus all reachable destinations`() {
-        assertEquals(15, Routes.all.size)
+        assertEquals(16, Routes.all.size)
         assertEquals(Routes.all.size, Routes.all.toSet().size)
         assertEquals(5, Routes.bottomTabs.size)
         assertTrue(Routes.PLAN in Routes.all)
         assertTrue(Routes.SHARED in Routes.all)
         assertTrue(Routes.INSIGHTS in Routes.all)
         assertTrue(Routes.REPORTS in Routes.all)
+        assertTrue(Routes.SAVINGS in Routes.all)
         assertTrue(Routes.SUBSCRIPTIONS in Routes.all)
         assertTrue(Routes.SETTINGS in Routes.all)
         assertTrue(Routes.HISTORY in Routes.all)
@@ -93,11 +94,22 @@ class RoutesTest {
         assertEquals("Export & Backup", Routes.label(Routes.SETTINGS_EXPORT_BACKUP))
         assertTrue(isSettingsRoute(Routes.SETTINGS_PRIVACY))
         assertTrue(isSettingsRoute(Routes.SETTINGS_IMPORT))
-        assertEquals(15, Routes.all.size)
+        assertEquals(16, Routes.all.size)
         assertEquals(
             Routes.SETTINGS_FORMATTING,
             singlePathNavigate(Routes.SETTINGS, Routes.SETTINGS_FORMATTING),
         )
+    }
+
+    @Test
+    fun `wallet detail is a full screen subpage under wallets`() {
+        val route = walletDetailRoute("w-1")
+        assertEquals("wallet_detail/w-1", route)
+        assertTrue(isFullScreenWalletRoute(route))
+        assertFalse(isFullScreenWalletRoute(Routes.ACCOUNTS))
+        assertEquals(Routes.ACCOUNTS, hubRouteFor(route))
+        assertEquals("Wallet", Routes.label(route))
+        assertEquals(16, Routes.all.size)
     }
 
     @Test

@@ -62,25 +62,13 @@ object NostrCrypto {
         val npub: String,
     )
 
-    data class NostrEvent(
-        val id: String,
-        val pubkey: String,
-        val createdAt: Long,
-        val kind: Int,
-        val tags: List<List<String>>,
-        val content: String,
-        val sig: String,
-    )
-
     data class InviteLinkPayload(
         val groupId: String,
         val groupSecretHex: String,
         val name: String,
         val emoji: String = "🍕",
         val type: String = "Trip",
-        val relays: List<String> = emptyList(),
         val inviteCode: String = "",
-        val driveFolderUrl: String? = null,
         val creatorPubKey: String? = null,
         val authToken: String? = null,
         val currency: String = "INR",
@@ -325,43 +313,6 @@ object NostrCrypto {
         append('"')
     }
 
-    fun computeEventId(
-        pubkey: String,
-        createdAt: Long,
-        kind: Int,
-        tags: List<List<String>>,
-        content: String,
-    ): String {
-        val tagsJson = tags.joinToString(",", "[", "]") { tag ->
-            tag.joinToString(",", "[", "]") { jsonEscape(it) }
-        }
-        val serialized = "[0,${jsonEscape(pubkey)},$createdAt,$kind,$tagsJson,${jsonEscape(content)}]"
-        return sha256Hex(serialized.toByteArray(StandardCharsets.UTF_8))
-    }
-
-    /**
-     * Sign a NIP-01 event with the provided keypair (use a fresh ephemeral [generateKeyPair]
-     * per group op so public relays cannot link events to a single user or group pubkey).
-     */
-    fun signEvent(
-        kind: Int,
-        tags: List<List<String>>,
-        content: String,
-        secretHex: String,
-        createdAt: Long = System.currentTimeMillis() / 1000L,
-    ): NostrEvent {
-        val kp = keyPairFromSecretHex(secretHex)
-        val id = computeEventId(kp.pubHex, createdAt, kind, tags, content)
-        val sig = schnorrSign(hexToBytes(id), hexToBytes(kp.secretHex)).toHex()
-        return NostrEvent(id = id, pubkey = kp.pubHex, createdAt = createdAt, kind = kind, tags = tags, content = content, sig = sig)
-    }
-
-    fun verifyEvent(event: NostrEvent): Boolean = runCatching {
-        val expected = computeEventId(event.pubkey, event.createdAt, event.kind, event.tags, event.content)
-        if (expected != event.id) return false
-        schnorrVerify(hexToBytes(event.id), hexToBytes(event.pubkey), hexToBytes(event.sig))
-    }.getOrDefault(false)
-
     // ---- AES-256-GCM Content Sealing (`ezf1:`) ----
     fun seal(key32: ByteArray, plaintextUtf8: String): String {
         require(key32.size == 32) { "AES-256 key must be 32 bytes" }
@@ -384,11 +335,7 @@ object NostrCrypto {
         return String(cipher.doFinal(ct), StandardCharsets.UTF_8)
     }
 
-    // ---- Opaque channel tag + 6-char invite code codec ----
-    /** Relays only see this opaque hex tag—never group names or real group UUIDs. */
-    fun channelTag(groupSecretHex: String): String =
-        sha256Hex("ezf-chan:${groupSecretHex.lowercase()}".toByteArray(StandardCharsets.UTF_8))
-
+    // ---- Invite code codec ----
     /** Unbiased 8-character invite code using rejection sampling (alphabet size 31, max unbiased byte 247). */
     fun generateInviteCode(): String {
         val alphaLen = CODE_ALPHABET.length // 31
@@ -598,8 +545,6 @@ object NostrCrypto {
             append("&e=").append(enc(payload.emoji))
             append("&t=").append(enc(payload.type))
             if (payload.inviteCode.isNotBlank()) append("&c=").append(enc(normalizeInviteCode(payload.inviteCode)))
-            if (payload.relays.isNotEmpty()) append("&r=").append(enc(payload.relays.joinToString(",")))
-            if (!payload.driveFolderUrl.isNullOrBlank()) append("&d=").append(enc(payload.driveFolderUrl))
             if (!payload.creatorPubKey.isNullOrBlank()) append("&p=").append(enc(payload.creatorPubKey))
             if (!payload.authToken.isNullOrBlank()) append("&a=").append(enc(payload.authToken))
             if (payload.currency.isNotBlank()) append("&u=").append(enc(payload.currency))
@@ -674,13 +619,6 @@ object NostrCrypto {
         val groupId = params["g"]?.takeIf { it.isNotBlank() && it.length <= 80 } ?: return null
         val keyHex = params["k"]?.takeIf { it.length == 64 && it.all { c -> c in "0123456789abcdefABCDEF" } } ?: return null
         val name = params["n"]?.takeIf { it.isNotBlank() }?.take(80) ?: "Shared Group"
-        val relays = params["r"]
-            ?.split(',')
-            ?.map { it.trim() }
-            ?.filter { isSafeRelayUrl(it) }
-            ?.take(8)
-            ?: emptyList()
-        val driveUrl = params["d"]?.takeIf { it.startsWith("https://drive.google.com/", ignoreCase = true) }
         val fallbackCode = if (isWebJoin) extractCodeFromWebJoinUrl(rawUri).orEmpty() else ""
         InviteLinkPayload(
             groupId = groupId,
@@ -688,9 +626,7 @@ object NostrCrypto {
             name = name,
             emoji = params["e"]?.take(8).orEmpty().ifBlank { "🍕" },
             type = params["t"]?.take(24).orEmpty().ifBlank { "Trip" },
-            relays = relays,
             inviteCode = params["c"]?.let(::normalizeInviteCode).orEmpty().ifBlank { fallbackCode },
-            driveFolderUrl = driveUrl,
             creatorPubKey = params["p"]?.takeIf { it.length == 64 && it.all { c -> c in "0123456789abcdefABCDEF" } }?.lowercase(),
             authToken = params["a"]?.takeIf { it.length in 16..256 },
             currency = params["u"]?.trim()?.uppercase()?.take(8).orEmpty().ifBlank { "INR" },
@@ -698,12 +634,6 @@ object NostrCrypto {
             oldRecordsPolicy = params["op"]?.takeIf { it in setOf("all", "own", "after_join") } ?: "all",
         )
     }.getOrNull()
-
-    fun isSafeRelayUrl(url: String): Boolean {
-        val trimmed = url.trim()
-        if (trimmed.length < 8 || trimmed.length > 200) return false
-        return trimmed.startsWith("wss://", ignoreCase = true)
-    }
 
     fun isSafeSyncServerUrl(url: String): Boolean {
         val trimmed = url.trim()

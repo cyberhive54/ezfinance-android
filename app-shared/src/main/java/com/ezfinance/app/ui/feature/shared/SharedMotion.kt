@@ -127,7 +127,7 @@ fun SyncStatusBadge(
         is GroupSyncStatus.Live -> Triple(
             colors.success,
             colors.success.copy(alpha = 0.14f),
-            if (status.driveLinked) "Online + Drive" else "Online",
+            "Online",
         )
         GroupSyncStatus.Connecting -> Triple(
             colors.warning,
@@ -148,11 +148,6 @@ fun SyncStatusBadge(
             scheme.onSurfaceVariant,
             scheme.surfaceVariant.copy(alpha = 0.7f),
             "Offline",
-        )
-        GroupSyncStatus.DriveNeedsLink -> Triple(
-            colors.warning,
-            colors.warning.copy(alpha = 0.14f),
-            "Link Drive",
         )
         is GroupSyncStatus.Error -> Triple(
             colors.destructive,
@@ -213,8 +208,10 @@ fun QuickActionCircle(
     testTag: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    badgeCount: Int = 0,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val colors = LocalAppColors.current
     Column(
         modifier
             .applePressClickable(pressedScale = 0.92f, onClick = onClick)
@@ -236,6 +233,26 @@ fun QuickActionCircle(
                 tint = tint,
                 modifier = Modifier.size(24.dp),
             )
+            if (badgeCount > 0) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 1.dp, y = (-1).dp)
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(colors.success),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (badgeCount > 9) "9+" else badgeCount.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 9.sp,
+                        lineHeight = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = scheme.onPrimary,
+                    )
+                }
+            }
         }
         Spacer(Modifier.height(6.dp))
         Text(

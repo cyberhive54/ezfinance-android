@@ -19,10 +19,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ezfinance.app.data.capture.CapturePreferences
 import com.ezfinance.app.data.capture.CapturePrefs
+import com.ezfinance.app.platform.PlatformRuntime
 import com.ezfinance.app.ui.common.AppleHeroCard
 import com.ezfinance.app.ui.common.AppleSectionHeader
 import com.ezfinance.app.ui.common.AppleStatusPill
 import com.ezfinance.app.ui.theme.LocalAppColors
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 /** Notifications sub-screen: live AutoCapture push alerts + activity inbox toggles. */
@@ -33,6 +35,9 @@ fun NotificationsSettingsScreen(viewModel: SettingsViewModel, modifier: Modifier
     val context = LocalContext.current
     val capturePrefs = remember(context) { CapturePrefs(context) }
     val captureState by capturePrefs.preferences.collectAsState(CapturePreferences())
+    val backupAlerts = remember { PlatformRuntime.backendOrNull()?.backupAlerts }
+    val noBackupAlertsFlow = remember { MutableStateFlow(false) }
+    val backupAlertsEnabled by (backupAlerts?.enabled ?: noBackupAlertsFlow).collectAsState()
     val scope = rememberCoroutineScope()
     SettingsList(modifier) {
         item {
@@ -76,6 +81,18 @@ fun NotificationsSettingsScreen(viewModel: SettingsViewModel, modifier: Modifier
                     checked = captureState.balanceMismatchPushEnabled,
                     subtitle = "Notify when the latest SMS balance differs from a wallet's balance.",
                 ) { scope.launch { capturePrefs.setBalanceMismatchPushEnabled(it) } }
+            }
+        }
+        if (backupAlerts != null) {
+            item { AppleSectionHeader(title = "Backup alerts") }
+            item {
+                SettingsInsetCard {
+                    ToggleRow(
+                        label = "Automatic backup alerts",
+                        checked = backupAlertsEnabled,
+                        subtitle = "Notify when an automatic Google Drive backup completes or fails. Requires Android notification permission.",
+                    ) { backupAlerts.setEnabled(it) }
+                }
             }
         }
         item { AppleSectionHeader(title = "Review & Inbox alerts") }

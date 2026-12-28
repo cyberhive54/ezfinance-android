@@ -14,6 +14,7 @@ import com.ezfinance.app.data.repository.WalletDeleteMode
 import com.ezfinance.app.data.repository.extractBudgetWalletId
 import com.ezfinance.app.data.repository.isTransfer
 import com.ezfinance.app.data.repository.validateAccountInput
+import com.ezfinance.app.data.repository.walletTypeGroup
 import com.ezfinance.app.data.repository.withBudgetWalletMarker
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,16 +46,19 @@ data class AccountsUiState(
     val error: String? = null,
     // Sheet 1: Wallet detail
     val selectedWalletId: String? = null,
-    // Sheet 2: Create / Edit wallet
+    // Sheet 2: Create / Edit wallet (two-step chooser -> dynamic details)
+    val showTypeChooser: Boolean = false,
     val showCreate: Boolean = false,
     val editingWalletId: String? = null,
     val editingInitialBalance: Double = 0.0,
     val editingLinkedCount: Int = 0,
     val name: String = "",
-    val type: String = "savings",
+    val type: String = "bank",
+    val provider: String = "",
     val currency: String = "USD",
     val opening: String = "",
     val last4: String = "",
+    val includeInBalance: Boolean = true,
     val isEditingDefaultCash: Boolean = false,
     val formError: String? = null,
     val isSaving: Boolean = false,
@@ -188,17 +192,60 @@ class AccountsViewModel(
 
     fun closeDetail() = _uiState.update { it.copy(selectedWalletId = null) }
 
+    /** Add wallet entry point: step 1 opens the compact 4-type chooser sheet. */
     fun openCreate() = _uiState.update { state ->
         state.copy(
+            showTypeChooser = true,
+            showCreate = false,
+            editingWalletId = null,
+            editingInitialBalance = 0.0,
+            editingLinkedCount = 0,
+            name = "",
+            type = "bank",
+            provider = "",
+            currency = state.defaultCurrency.ifBlank { "USD" },
+            opening = "",
+            last4 = "",
+            includeInBalance = true,
+            isEditingDefaultCash = false,
+            formError = null,
+        )
+    }
+
+    /** Step 2: pick one of the 4 wallet types and open its dynamic details form. */
+    fun pickCreateType(type: String) = _uiState.update { state ->
+        val group = walletTypeGroup(type)
+        state.copy(
+            showTypeChooser = false,
             showCreate = true,
             editingWalletId = null,
             editingInitialBalance = 0.0,
             editingLinkedCount = 0,
             name = "",
-            type = "savings",
+            type = group,
+            provider = "",
             currency = state.defaultCurrency.ifBlank { "USD" },
             opening = "",
             last4 = "",
+            includeInBalance = true,
+            isEditingDefaultCash = false,
+            formError = null,
+        )
+    }
+
+    /** Back from step 2 to the type chooser. */
+    fun backToTypeChooser() = _uiState.update { state ->
+        state.copy(
+            showCreate = false,
+            showTypeChooser = true,
+            editingWalletId = null,
+            editingInitialBalance = 0.0,
+            editingLinkedCount = 0,
+            name = "",
+            provider = "",
+            opening = "",
+            last4 = "",
+            includeInBalance = true,
             isEditingDefaultCash = false,
             formError = null,
         )
@@ -206,16 +253,20 @@ class AccountsViewModel(
 
     fun openEdit(wallet: Account) = _uiState.update { state ->
         val linkedCount = state.walletMetrics[wallet.id]?.linkedTransactionCount ?: 0
+        val group = walletTypeGroup(wallet.type)
         state.copy(
+            showTypeChooser = false,
             showCreate = true,
             editingWalletId = wallet.id,
             editingInitialBalance = wallet.balance,
             editingLinkedCount = linkedCount,
             name = wallet.name,
-            type = wallet.type.lowercase(),
+            type = group,
+            provider = if (group == "wallet") wallet.institution.orEmpty() else "",
             currency = wallet.currency.uppercase(),
             opening = formatEditableNumber(wallet.balance),
             last4 = wallet.last4.orEmpty(),
+            includeInBalance = wallet.includeInBalance,
             isEditingDefaultCash = wallet.isDefaultCash,
             formError = null,
         )
@@ -223,6 +274,7 @@ class AccountsViewModel(
 
     fun closeCreate() = _uiState.update {
         it.copy(
+            showTypeChooser = false,
             showCreate = false,
             editingWalletId = null,
             editingLinkedCount = 0,
@@ -235,7 +287,15 @@ class AccountsViewModel(
 
     fun onTypeChange(value: String) = _uiState.update { state ->
         if (state.isEditingDefaultCash) state
-        else state.copy(type = value, formError = null)
+        else state.copy(type = walletTypeGroup(value), formError = null)
+    }
+
+    fun onProviderChange(value: String) = _uiState.update {
+        it.copy(provider = value, formError = null)
+    }
+
+    fun onIncludeInBalanceChange(value: Boolean) = _uiState.update {
+        it.copy(includeInBalance = value)
     }
 
     fun onCurrencyChange(value: String) = _uiState.update { state ->
@@ -257,7 +317,9 @@ class AccountsViewModel(
         } else {
             state.opening.trim().toDoubleOrNull()
         }
-        val cleanLast4 = state.last4.trim()
+        val needsLast4 = state.type == "bank" || state.type == "credit" ||
+            com.ezfinance.app.data.repository.requiresLast4ForWalletType(state.type)
+        val cleanLast4 = if (needsLast4) state.last4.trim() else ""
         val message = validateAccountInput(
             name = state.name,
             type = state.type,
@@ -279,6 +341,11 @@ class AccountsViewModel(
 
         _uiState.update { it.copy(isSaving = true, formError = null) }
         viewModelScope.launch {
+            val providerInstitution = if (state.type == "wallet") {
+                state.provider.trim().takeIf { it.isNotEmpty() }
+            } else {
+                null
+            }
             if (editId == null) {
                 repository.create(
                     AccountInput(
@@ -286,12 +353,21 @@ class AccountsViewModel(
                         type = state.type,
                         currency = state.currency,
                         openingBalance = amount,
+                        institution = providerInstitution,
                         last4 = cleanLast4.takeIf { it.isNotEmpty() },
                         requireLast4 = true,
+                        includeInBalance = state.includeInBalance,
                     ),
                 ).fold(
                     onSuccess = {
-                        _uiState.update { it.copy(isSaving = false, showCreate = false, editingWalletId = null) }
+                        _uiState.update {
+                            it.copy(
+                                isSaving = false,
+                                showCreate = false,
+                                showTypeChooser = false,
+                                editingWalletId = null,
+                            )
+                        }
                         load()
                     },
                     onFailure = { err ->
@@ -307,6 +383,7 @@ class AccountsViewModel(
                     return@launch
                 }
                 val finalCurrency = if (state.isCurrencyLocked) existing.currency else state.currency
+                val finalInstitution = if (state.type == "wallet") providerInstitution else existing.institution
                 val updateResult = repository.update(
                     id = editId,
                     input = AccountInput(
@@ -314,10 +391,11 @@ class AccountsViewModel(
                         type = state.type,
                         currency = finalCurrency,
                         openingBalance = existing.openingBalance,
-                        institution = existing.institution,
+                        institution = finalInstitution,
                         notes = existing.notes,
-                        last4 = cleanLast4,
+                        last4 = if (needsLast4) cleanLast4 else null,
                         requireLast4 = true,
+                        includeInBalance = state.includeInBalance,
                     ),
                 )
                 if (updateResult.isFailure) {
@@ -348,7 +426,7 @@ class AccountsViewModel(
                         return@launch
                     }
                 }
-                _uiState.update { it.copy(isSaving = false, showCreate = false, editingWalletId = null) }
+                _uiState.update { it.copy(isSaving = false, showCreate = false, showTypeChooser = false, editingWalletId = null) }
                 load()
             }
         }

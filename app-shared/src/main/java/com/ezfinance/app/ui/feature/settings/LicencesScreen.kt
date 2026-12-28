@@ -17,12 +17,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import android.content.Intent
+import android.net.Uri
 import com.ezfinance.app.R
 import com.ezfinance.app.platform.PlatformRuntime
+import com.ezfinance.app.ui.common.AppleIconBadge
+import com.ezfinance.app.ui.common.AppleListRow
 import com.ezfinance.app.ui.common.AppleStatusPill
+import com.ezfinance.app.ui.common.CloudIcon
 import com.ezfinance.app.ui.common.Pressable
 
 data class LicenceEntry(
@@ -43,7 +49,10 @@ internal val LICENCE_ENTRIES: List<LicenceEntry> = listOf(
     LicenceEntry("AndroidX Lifecycle ViewModel Compose", "2.11.1", "Apache-2.0", "ViewModel integration for Compose screens.", fullTextKey = "apache"),
     LicenceEntry("AndroidX Material3", "via Compose BOM", "Apache-2.0", "Material Design 3 components and shapes.", fullTextKey = "apache"),
     LicenceEntry("AndroidX Material Icons Core", "via Compose BOM", "Apache-2.0", "Core Material icon set.", fullTextKey = "apache"),
+    LicenceEntry("AndroidSVG", "1.4", "Apache-2.0", "Renders bundled SVG avatar markup to bitmaps on-device.", fullTextKey = "apache"),
     LicenceEntry("AndroidX Navigation Compose", "2.10.2", "Apache-2.0", "Compose navigation host and back-stack handling.", fullTextKey = "apache"),
+    LicenceEntry("DiceBear avatar styles (Thumbs, Lorelei, Notionists, Shape Face)", "CC0 1.0", "CC0-1.0", "Bundled avatar style definitions dedicated to the public domain."),
+    LicenceEntry("DiceBear Kotlin core", "0.1.0", "MIT", "Offline SVG avatar engine (Copyright Florian K\u00f6rner).", fullTextKey = "mit"),
     LicenceEntry("Kyant Backdrop", "2.0.1", "Apache-2.0", "Liquid-glass backdrop rendering for dock and chrome.", fullTextKey = "apache"),
     LicenceEntry("Kyant Shapes", "1.2.0", "Apache-2.0", "Shape primitives used by Liquid Glass surfaces.", fullTextKey = "apache"),
     LicenceEntry("Kotlinx Coroutines", "via AndroidX lifecycle", "Apache-2.0", "Structured concurrency runtime.", fullTextKey = "apache"),
@@ -55,6 +64,7 @@ internal val LICENCE_ENTRIES: List<LicenceEntry> = listOf(
 private const val MIT_FULL_TEXT = """MIT License
 
 Copyright (c) Jan Tennert
+Copyright (c) 2026 Florian Körner (DiceBear Kotlin)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -156,7 +166,25 @@ fun LicencesSettingsScreen(modifier: Modifier = Modifier) {
             }
         }
         item {
-            SettingsFootnote("Test-only dependencies are not bundled in the app.")
+            SettingsInsetCard {
+                AppleListRow(
+                    title = "View licences on website",
+                    subtitle = "Full licence texts and notices",
+                    leading = { AppleIconBadge(icon = CloudIcon) },
+                    showChevron = true,
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/cyberhive54/ezfinance-android"))
+                            )
+                        }
+                    },
+                    modifier = Modifier.testTag("licences_website"),
+                )
+            }
+        }
+        item {
+            SettingsFootnote("Full licence texts ship inside the app and in the NOTICE file of the public repository.")
         }
     }
 }

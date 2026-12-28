@@ -27,6 +27,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,6 +57,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ezfinance.app.data.repository.OverviewSnapshot
+import com.ezfinance.app.data.sync.NostrRelayPool
+import com.ezfinance.app.data.sync.OnlineSyncBannerState
+import com.ezfinance.app.data.sync.OnlineSyncSummary
 import com.ezfinance.app.ui.common.AppleGroupedCard
 import com.ezfinance.app.ui.common.AppleGroupedList
 import com.ezfinance.app.ui.common.AppleHairlineDivider
@@ -147,6 +152,7 @@ fun OverviewScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsState()
+    val syncSummary by NostrRelayPool.syncSummary.collectAsState()
     val prefs = LocalFormatPreferences.current
     val colors = LocalAppColors.current
     val spacing = LocalAppSpacing.current
@@ -274,6 +280,15 @@ fun OverviewScreen(
                                 }
                             },
                         )
+                    }
+
+                    if (syncSummary.state != OnlineSyncBannerState.IDLE) {
+                        item(key = "home_sync_status") {
+                            HomeSyncStatusCard(
+                                summary = syncSummary,
+                                onRetry = { NostrRelayPool.syncAllLiveGroups() },
+                            )
+                        }
                     }
 
                     visibleSections.forEach { sectionId ->
@@ -745,6 +760,107 @@ private fun QuickJumpRow(
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
+            }
+        }
+    }
+}
+
+private data class HomeSyncVisual(
+    val tint: Color,
+    val background: Color,
+    val icon: ImageVector,
+    val title: String,
+    val action: String,
+)
+
+@Composable
+private fun HomeSyncStatusCard(
+    summary: OnlineSyncSummary,
+    onRetry: () -> Unit,
+) {
+    val colors = LocalAppColors.current
+    val scheme = MaterialTheme.colorScheme
+    val visual = when (summary.state) {
+        OnlineSyncBannerState.SYNCING -> HomeSyncVisual(
+            colors.accent, colors.accentSoft, Icons.Rounded.Refresh, "Syncing", "Please wait",
+        )
+        OnlineSyncBannerState.PENDING -> HomeSyncVisual(
+            colors.warning, colors.warning.copy(alpha = 0.14f), Icons.Rounded.Refresh, "Sync pending", "Tap to retry",
+        )
+        OnlineSyncBannerState.OFFLINE -> HomeSyncVisual(
+            colors.warning, colors.warning.copy(alpha = 0.14f), Icons.Rounded.Refresh, "No internet", "Tap to retry",
+        )
+        OnlineSyncBannerState.FAILED -> HomeSyncVisual(
+            colors.destructive, colors.destructive.copy(alpha = 0.14f), Icons.Rounded.Refresh, "Sync failed", "Tap to retry",
+        )
+        OnlineSyncBannerState.SYNCED -> HomeSyncVisual(
+            colors.success, colors.success.copy(alpha = 0.14f), Icons.Rounded.CheckCircle, "Synced", "Up to date",
+        )
+        OnlineSyncBannerState.IDLE -> return
+    }
+    Pressable(
+        onClick = onRetry,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("home_sync_badge"),
+    ) {
+        AppleGroupedCard(contentPadding = 12.dp) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(visual.background),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = visual.icon,
+                            contentDescription = visual.title,
+                            tint = visual.tint,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    if (summary.pendingCount > 0) {
+                        Box(
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .background(visual.tint),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = summary.pendingCount.coerceAtMost(99).toString(),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                                color = Color.White,
+                            )
+                        }
+                    }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = visual.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = scheme.onSurface,
+                    )
+                    Text(
+                        text = summary.message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    text = visual.action,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = visual.tint,
+                )
             }
         }
     }

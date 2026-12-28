@@ -25,10 +25,9 @@ class ProfileRepositoryTest {
         }
     }
 
-    private fun repository(source: FakeProfileSource, uploader: ((ByteArray, String) -> Result<String>)? = null) =
+    private fun repository(source: FakeProfileSource) =
         ProfileRepository(
             source = source,
-            photoUploader = uploader?.let { upload -> { bytes, mime -> upload(bytes, mime) } },
             userIdProvider = { "user-1" },
             nowProvider = { "2026-12-11T00:00:00Z" },
         )
@@ -62,18 +61,9 @@ class ProfileRepositoryTest {
     }
 
     @Test
-    fun `photo upload stores the returned url`() = runBlocking {
-        val source = FakeProfileSource(ProfileRow(id = "user-1", fullName = "Aarav", timezone = "UTC", locale = "en-US"))
-        val repo = repository(source) { _, _ -> Result.success("https://res.cloudinary.com/x/img.png") }
-        val saved = repo.uploadPhoto(byteArrayOf(1, 2, 3), "image/png").getOrThrow()
-        assertEquals("https://res.cloudinary.com/x/img.png", saved.avatarUrl)
-        assertEquals("Aarav", saved.fullName)
-    }
-
-    @Test
-    fun `photo upload without a configured uploader fails cleanly`() = runBlocking {
-        val source = FakeProfileSource(ProfileRow(id = "user-1", fullName = "Aarav"))
-        val result = repository(source).uploadPhoto(byteArrayOf(1), "image/png")
-        assertTrue(result.isFailure)
+    fun `saveName preserves the legacy remote avatar without any upload path`() = runBlocking {
+        val source = FakeProfileSource(ProfileRow(id = "user-1", fullName = "Aarav", avatarUrl = "https://img"))
+        val saved = repository(source).saveName("Aarav").getOrThrow()
+        assertEquals("https://img", saved.avatarUrl)
     }
 }

@@ -27,7 +27,7 @@ const val SETTINGS_GROUP_PERSONALISATION = "Personalisation"
 const val SETTINGS_GROUP_DATA = "Data"
 const val SETTINGS_GROUP_CAPTURE = "Capture & AI"
 const val SETTINGS_GROUP_ACCOUNT = "Account"
-const val SETTINGS_GROUP_SUPPORT = "Support"
+const val SETTINGS_GROUP_SUPPORT = "Help & About"
 
 val SETTINGS_GROUPS = listOf(
     SETTINGS_GROUP_PERSONALISATION,
@@ -40,7 +40,7 @@ val SETTINGS_GROUPS = listOf(
 val SETTINGS_SECTIONS = listOf(
     SettingsSectionDef(
         "profile", "Profile", SETTINGS_GROUP_PERSONALISATION, Routes.SETTINGS_PROFILE,
-        items = listOf("Profile photo", "Name", "Email"),
+        items = listOf("Profile photo", "Profile avatar", "Avatar", "Name", "Email"),
     ),
     SettingsSectionDef(
         "appearance", "Appearance", SETTINGS_GROUP_PERSONALISATION, Routes.SETTINGS_APPEARANCE,
@@ -67,13 +67,8 @@ val SETTINGS_SECTIONS = listOf(
         ),
     ),
     SettingsSectionDef(
-        "cloud-sync", "Storage & Backup", SETTINGS_GROUP_DATA, Routes.SETTINGS_CLOUD_SYNC,
-        items = listOf("Saved on your phone", "Group sync", "Sync ID", "Private & encrypted", "Backup", "Export ZIP"),
-    ),
-    SettingsSectionDef(
-        "exchange", "Exchange rates", SETTINGS_GROUP_DATA, Routes.SETTINGS_EXCHANGE,
-        items = listOf("Refresh daily rates", "Manual rate", "Cached exchange rates", "Frankfurter"),
-        statusBadge = "In review",
+        "cloud-sync", "Storage & Backup", SETTINGS_GROUP_DATA, Routes.SETTINGS_EXPORT_BACKUP,
+        items = listOf("Saved on your phone", "Backup", "Export ZIP"),
     ),
     SettingsSectionDef(
         "notifications", "Notifications", SETTINGS_GROUP_DATA, Routes.SETTINGS_NOTIFICATIONS,
@@ -100,16 +95,8 @@ val SETTINGS_SECTIONS = listOf(
         items = listOf("AI key", "BYOK", "Provider", "Enable Munim", "Left edge line", "Right edge line", "Line thickness", "Line height"),
     ),
     SettingsSectionDef(
-        "pro", "EZfinance Pro", SETTINGS_GROUP_ACCOUNT, Routes.SETTINGS_PRO,
-        items = listOf("Subscription", "Free trial", "Restore purchase", "Order history", "Receipt storage", "Manage plan"),
-    ),
-    SettingsSectionDef(
-        "security", "Security", SETTINGS_GROUP_ACCOUNT, Routes.SETTINGS_SECURITY,
-        items = listOf("App lock", "Privacy", "Local data"),
-    ),
-    SettingsSectionDef(
         "privacy", "Privacy & Lock", SETTINGS_GROUP_ACCOUNT, Routes.SETTINGS_PRIVACY,
-        items = listOf("PIN lock", "Change PIN", "Security questions", "Fingerprint", "Face unlock", "Lock timeout", "Privacy Mode", "Hide balances", "Screenshots"),
+        items = listOf("PIN lock", "Change PIN", "Security questions", "Fingerprint", "Face unlock", "Lock timeout", "Privacy Mode", "Hide balances", "Screenshots", "App lock"),
     ),
     SettingsSectionDef(
         "permissions", "Permissions", SETTINGS_GROUP_ACCOUNT, Routes.SETTINGS_PERMISSIONS,
@@ -117,22 +104,22 @@ val SETTINGS_SECTIONS = listOf(
     ),
     SettingsSectionDef(
         "help", "Help Centre", SETTINGS_GROUP_SUPPORT, Routes.SETTINGS_HELP,
-        items = listOf("FAQ", "Community", "Offline"),
+        items = listOf("FAQ", "AutoCapture", "GitHub", "Offline"),
     ),
     SettingsSectionDef(
         "guide", "App Guide", SETTINGS_GROUP_SUPPORT, Routes.SETTINGS_GUIDE,
-        items = listOf("Navigation", "Menus", "Dock & Glass", "Privacy & PIN", "Walkthrough"),
+        items = listOf("Navigation", "Menus", "Dock & Glass", "Privacy & PIN"),
     ),
     SettingsSectionDef(
         "about", "About", SETTINGS_GROUP_SUPPORT, Routes.SETTINGS_ABOUT,
-        items = listOf("Version", "Privacy policy", "Licences", "Third-party notices"),
+        items = listOf("Version", "App updates", "Privacy policy", "Open-source licences", "Source code", "Third-party notices"),
     ),
 )
 
 val SETTINGS_SECTIONS_ONLINE = listOf(
     SettingsSectionDef(
         "profile", "Profile", SETTINGS_GROUP_PERSONALISATION, Routes.SETTINGS_PROFILE,
-        items = listOf("Profile photo", "Name", "Email"),
+        items = listOf("Profile photo", "Profile avatar", "Avatar", "Name", "Email"),
     ),
     SettingsSectionDef(
         "appearance", "Appearance", SETTINGS_GROUP_PERSONALISATION, Routes.SETTINGS_APPEARANCE,
@@ -159,8 +146,8 @@ val SETTINGS_SECTIONS_ONLINE = listOf(
         ),
     ),
     SettingsSectionDef(
-        "cloud-sync", "Storage & Cloud Sync", SETTINGS_GROUP_DATA, Routes.SETTINGS_CLOUD_SYNC,
-        items = listOf("Saved on your phone", "Online sync", "Sync ID", "Private & encrypted", "Cloud sync", "Sync now", "Sync address", "Backup"),
+        "cloud-sync", "Storage & Cloud Sync", SETTINGS_GROUP_DATA, Routes.SETTINGS_EXPORT_BACKUP,
+        items = listOf("Saved on your phone", "Online sync", "Sync ID", "Private & encrypted", "Cloud sync", "Sync now", "Sync address", "Backup", "Google Drive"),
     ),
     SettingsSectionDef(
         "exchange", "Exchange rates", SETTINGS_GROUP_DATA, Routes.SETTINGS_EXCHANGE,
@@ -212,7 +199,7 @@ val SETTINGS_SECTIONS_ONLINE = listOf(
     ),
     SettingsSectionDef(
         "privacy", "Privacy & Lock", SETTINGS_GROUP_ACCOUNT, Routes.SETTINGS_PRIVACY,
-        items = listOf("PIN lock", "Change PIN", "Security questions", "Fingerprint", "Face unlock", "Lock timeout", "Privacy Mode", "Hide balances", "Screenshots"),
+        items = listOf("PIN lock", "Change PIN", "Security questions", "Fingerprint", "Face unlock", "Lock timeout", "Privacy Mode", "Hide balances", "Screenshots", "App lock"),
     ),
     SettingsSectionDef(
         "permissions", "Permissions", SETTINGS_GROUP_ACCOUNT, Routes.SETTINGS_PERMISSIONS,
@@ -223,24 +210,20 @@ val SETTINGS_SECTIONS_ONLINE = listOf(
         items = listOf("Support tickets", "New request", "Replies", "Reopen request", "Screenshot", "Contact support"),
     ),
     SettingsSectionDef(
-        "help", "Help Centre", SETTINGS_GROUP_SUPPORT, Routes.SETTINGS_HELP,
-        items = listOf("FAQ", "Contact support"),
-    ),
-    SettingsSectionDef(
         "request", "Request Centre", SETTINGS_GROUP_SUPPORT, Routes.SETTINGS_REQUEST,
         items = listOf("Bug report", "Feature request", "Send request"),
     ),
     SettingsSectionDef(
-        "guide", "App Guide", SETTINGS_GROUP_SUPPORT, Routes.SETTINGS_GUIDE,
-        items = listOf("Navigation", "Menus", "Dock & Glass", "Munim AI", "Supabase setup", "Privacy & PIN", "Walkthrough"),
+        "help", "Help Centre", SETTINGS_GROUP_SUPPORT, Routes.SETTINGS_HELP,
+        items = listOf("FAQ", "AutoCapture", "GitHub", "Offline"),
     ),
     SettingsSectionDef(
-        "updates", "Updates", SETTINGS_GROUP_SUPPORT, Routes.SETTINGS_UPDATES,
-        items = listOf("Check for updates", "Changelog", "GitHub releases"),
+        "guide", "App Guide", SETTINGS_GROUP_SUPPORT, Routes.SETTINGS_GUIDE,
+        items = listOf("Navigation", "Menus", "Dock & Glass", "Privacy & PIN"),
     ),
     SettingsSectionDef(
         "about", "About", SETTINGS_GROUP_SUPPORT, Routes.SETTINGS_ABOUT,
-        items = listOf("Version", "Privacy policy", "Licences", "Third-party notices"),
+        items = listOf("Version", "App updates", "Privacy policy", "Open-source licences", "Source code", "Third-party notices"),
     ),
 )
 

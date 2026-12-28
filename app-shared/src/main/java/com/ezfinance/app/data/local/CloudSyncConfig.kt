@@ -116,13 +116,12 @@ class CloudSyncStore(private val context: Context) {
     }
 
     val preferences: Flow<CloudSyncPreferences> = context.cloudSyncDataStore.data.map { prefs ->
+        // Legacy Supabase SQL cloud-sync mode is retired: existing installs migrate to local-first.
         CloudSyncPreferences(
-            storageMode = parseStorageMode(prefs[Keys.STORAGE_MODE]),
-            customSupabaseUrl = prefs[Keys.CUSTOM_SUPABASE_URL].orEmpty(),
-            customSupabaseAnonKey = prefs[Keys.CUSTOM_SUPABASE_ANON_KEY].orEmpty(),
-            autoSyncEnabled = prefs[Keys.AUTO_SYNC] ?: true,
-            lastSyncedEpochMs = prefs[Keys.LAST_SYNCED_MS] ?: 0L,
-            lastSyncSummary = prefs[Keys.LAST_SYNC_SUMMARY].orEmpty(),
+            storageMode = StorageMode.OFFLINE_ONLY,
+            autoSyncEnabled = false,
+            lastSyncedEpochMs = 0L,
+            lastSyncSummary = "",
         )
     }
 

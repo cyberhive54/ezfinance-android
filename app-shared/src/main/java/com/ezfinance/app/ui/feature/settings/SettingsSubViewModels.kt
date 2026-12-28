@@ -3,6 +3,7 @@ package com.ezfinance.app.ui.feature.settings
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.ezfinance.app.data.avatar.DiceBearAvatars
 import com.ezfinance.app.data.model.CategoryRow
 import com.ezfinance.app.data.model.CategoryUsageCount
 import com.ezfinance.app.data.model.ExchangeRateRow
@@ -39,8 +40,6 @@ data class ProfileUiState(
 class ProfileViewModel(
     private val repository: ProfileRepository,
     private val emailProvider: () -> String = { "" },
-    /** False when this build has no attachments signer configured. */
-    private val signerConfigured: Boolean = true,
     private val themeStore: ThemeStore? = null,
     private val appContext: Context? = null,
 ) : ViewModel() {
@@ -78,8 +77,6 @@ class ProfileViewModel(
 
     fun onNameChange(value: String) = _uiState.update { it.copy(name = value, error = null, message = null) }
 
-    fun reportPhotoError(message: String) = _uiState.update { it.copy(error = message, message = null) }
-
     fun save() {
         val candidate = _uiState.value.name.trim()
         val problem = validateProfileName(candidate)
@@ -104,121 +101,57 @@ class ProfileViewModel(
         }
     }
 
-    /** Saves a JPEG avatar locally in private app storage (works 100% offline). */
-    fun saveLocalPhoto(jpegBytes: ByteArray) {
-        if (jpegBytes.isEmpty()) {
-            _uiState.update { it.copy(error = "That image could not be read. Try choosing it again.", message = null) }
-            return
-        }
+    /** Generates the picked DiceBear preset offline and stores it as the profile avatar. */
+    fun selectAvatar(styleId: String, seed: String) {
         val ctx = appContext
         if (ctx == null) {
-            uploadPhoto(jpegBytes, "image/jpeg")
+            _uiState.update { it.copy(error = "Could not save avatar on this device.", message = null) }
             return
         }
         _uiState.update { it.copy(isSaving = true, error = null, message = null) }
         viewModelScope.launch {
             val savedPath = withContext(Dispatchers.IO) {
-                runCatching {
-                    val dir = File(ctx.filesDir, "avatars").apply { mkdirs() }
-                    // Unique filename avoids bitmap cache collisions when replacing photos.
-                    dir.listFiles()?.forEach { it.delete() }
-                    val dest = File(dir, "profile_${System.currentTimeMillis()}.jpg")
-                    dest.writeBytes(jpegBytes)
-                    dest.absolutePath
-                }
+                runCatching { DiceBearAvatars.saveAvatar(ctx, styleId, seed) }
             }
             savedPath.fold(
                 onSuccess = { path ->
                     runCatching { themeStore?.setLocalAvatarPath(path) }
-                    if (signerConfigured && _uiState.value.email.isNotBlank()) {
-                        runCatching { repository.uploadPhoto(jpegBytes, "image/jpeg") }
-                    }
                     _uiState.update {
                         it.copy(
                             localAvatarPath = path,
                             isSaving = false,
-                            message = "Profile photo updated.",
+                            message = "Avatar updated.",
                             error = null,
                         )
                     }
                 },
                 onFailure = {
                     _uiState.update {
-                        it.copy(isSaving = false, error = "Could not save photo on this device. Try again.")
+                        it.copy(isSaving = false, error = "Could not generate avatar. Try again.", message = null)
                     }
                 },
             )
         }
     }
 
-    fun uploadPhoto(bytes: ByteArray, mime: String) {
-        val preflight = when {
-            !signerConfigured -> "Photo upload isn't set up in this build yet (no signer URL configured), so your photo was not changed."
-            mime !in setOf("image/jpeg", "image/png", "image/webp") ->
-                "Use a JPEG, PNG or WebP image."
-            bytes.isEmpty() -> "That image could not be read. Try choosing it again."
-            bytes.size > PROFILE_PHOTO_MAX_BYTES ->
-                "That photo is larger than 3 MB. Choose a smaller image."
-            else -> null
-        }
-        if (preflight != null) {
-            _uiState.update { it.copy(error = preflight, message = null) }
-            return
-        }
+    /** Reverts the profile picture to initials (local only; nothing to upload or delete remotely). */
+    fun removeAvatar() {
         _uiState.update { it.copy(isSaving = true, error = null, message = null) }
         viewModelScope.launch {
-            repository.uploadPhoto(bytes, mime).fold(
-                onSuccess = { profile ->
-                    _uiState.update { it.copy(profile = profile, isSaving = false, message = "Photo updated.") }
-                },
-                onFailure = { error ->
-                    _uiState.update {
-                        it.copy(isSaving = false, error = friendlyPhotoError(error))
-                    }
-                },
-            )
-        }
-    }
-
-    fun removePhoto() {
-        _uiState.update { it.copy(isSaving = true, error = null, message = null) }
-        viewModelScope.launch {
-            val currentPath = _uiState.value.localAvatarPath
             withContext(Dispatchers.IO) {
-                if (currentPath.isNotBlank()) runCatching { File(currentPath).delete() }
                 appContext?.let { ctx ->
                     runCatching { File(ctx.filesDir, "avatars").deleteRecursively() }
                 }
             }
             runCatching { themeStore?.setLocalAvatarPath("") }
-            val updatedRemote = if (_uiState.value.email.isNotBlank()) {
-                repository.removePhoto().getOrNull()
-            } else null
             _uiState.update {
                 it.copy(
-                    profile = updatedRemote ?: it.profile?.copy(avatarUrl = null),
                     localAvatarPath = "",
                     isSaving = false,
-                    message = "Photo removed.",
+                    message = "Avatar removed.",
                 )
             }
         }
-    }
-}
-
-const val PROFILE_PHOTO_MAX_BYTES = 3 * 1024 * 1024
-
-/** Maps signer/upload failures to copy that names the actual problem. */
-fun friendlyPhotoError(error: Throwable): String {
-    val raw = error.message.orEmpty()
-    return when {
-        "signer" in raw.lowercase() || "allowlist" in raw.lowercase() ||
-            "https" in raw.lowercase() || "not configured" in raw.lowercase() ->
-            "Photo upload isn't set up in this build yet (signer not configured), so your photo was not changed."
-        "only jpeg" in raw.lowercase() -> "Use a JPEG, PNG or WebP image."
-        "image must be between" in raw.lowercase() -> "That photo is larger than 3 MB. Choose a smaller image."
-        raw.isNotBlank() -> raw
-        else -> "The photo could not be uploaded. Try again."
     }
 }
 

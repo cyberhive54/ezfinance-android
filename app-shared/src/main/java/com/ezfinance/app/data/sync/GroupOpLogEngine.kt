@@ -70,7 +70,6 @@ object GroupOpLogEngine {
         val weights: Map<String, Double> = emptyMap(),
         val dateIso: String = "",
         val notes: String = "",
-        val receiptPointer: ReceiptPointer? = null,
     )
 
     @Serializable
@@ -137,7 +136,6 @@ object GroupOpLogEngine {
         val weights: Map<String, Double>,
         val dateIso: String,
         val notes: String,
-        val receiptPointer: ReceiptPointer?,
         val createdByPubKey: String,
         val updatedAtWallMs: Long,
         val deleted: Boolean = false,
@@ -324,7 +322,6 @@ object GroupOpLogEngine {
                                 weights = p.weights,
                                 dateIso = p.dateIso,
                                 notes = p.notes,
-                                receiptPointer = p.receiptPointer ?: op.receiptPointer,
                                 createdByPubKey = prev?.createdByPubKey ?: op.authorPubKey,
                                 updatedAtWallMs = op.hlcWallMs,
                                 deleted = false,
@@ -347,7 +344,6 @@ object GroupOpLogEngine {
                                 weights = emptyMap(),
                                 dateIso = "",
                                 notes = "",
-                                receiptPointer = null,
                                 createdByPubKey = op.authorPubKey,
                                 updatedAtWallMs = op.hlcWallMs,
                                 deleted = true,
@@ -411,7 +407,6 @@ object GroupOpLogEngine {
                                     weights = e.weights,
                                     dateIso = e.dateIso,
                                     notes = e.notes,
-                                    receiptPointer = e.receiptPointer,
                                     createdByPubKey = op.authorPubKey,
                                     updatedAtWallMs = op.hlcWallMs,
                                 )
@@ -585,7 +580,6 @@ object GroupOpLogEngine {
         payloadJson: String,
         existingOps: List<GroupOp>,
         opId: String = java.util.UUID.randomUUID().toString(),
-        receiptPointer: ReceiptPointer? = null,
         syncState: OpSyncState = OpSyncState.LOCAL_ONLY,
     ): GroupOp {
         val (wall, counter) = nextHlc(existingOps)
@@ -601,7 +595,6 @@ object GroupOpLogEngine {
             payloadJson = payloadJson,
             signature = "",
             syncState = syncState.key,
-            receiptPointer = receiptPointer,
         )
         val sig = NostrCrypto.signPayload(unsigned.signableContent(), identity.secretHex)
         return unsigned.copy(signature = sig)

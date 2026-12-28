@@ -54,7 +54,7 @@ data class BillsUiState(
     val searchQuery: String = "",
     val statusFilter: String = "all", // "all" | "unpaid" | "paid" | "overdue"
     val folderFilter: String = "All",
-    val isLoading: Boolean = false,
+    val isLoading: Boolean = true,
     val error: String? = null,
     val drawer: BillDrawer = BillDrawer.None,
     val imageUrl: String = "",

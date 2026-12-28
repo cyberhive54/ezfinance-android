@@ -32,11 +32,4 @@ class PrivacyPinTest {
         assertFalse(pinMatches("7391", "", hash))
         assertNotEquals(hashPin("7391", salt), hashPin("7391", newPinSalt()))
     }
-
-    @Test
-    fun `friendly photo errors name the signer problem`() {
-        assertTrue(friendlyPhotoError(IllegalStateException("Attachments signer must use HTTPS")).contains("isn't set up"))
-        assertTrue(friendlyPhotoError(IllegalStateException("Only JPEG, PNG and WebP images are supported")).contains("JPEG"))
-        assertEquals("boom", friendlyPhotoError(IllegalStateException("boom")).let { if (it == "boom") "boom" else it })
-    }
 }

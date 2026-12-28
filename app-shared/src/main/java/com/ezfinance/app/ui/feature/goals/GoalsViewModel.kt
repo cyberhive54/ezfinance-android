@@ -238,8 +238,8 @@ class GoalsViewModel(
     fun selectTab(tab: String) = _uiState.update { it.copy(activeTab = tab) }
     fun selectSort(sort: String) = _uiState.update { it.copy(sort = sort) }
 
-    fun openCreate() = _uiState.update { state ->
-        val isPot = state.activeTab == GoalsTab.SAVINGS.key
+    fun openCreate(savings: Boolean? = null) = _uiState.update { state ->
+        val isPot = savings ?: (state.activeTab == GoalsTab.SAVINGS.key)
         state.copy(
             drawer = GoalDrawer.Create,
             isSavingsPot = isPot,
@@ -334,7 +334,6 @@ class GoalsViewModel(
                         current.copy(
                             isSaving = false,
                             drawer = GoalDrawer.None,
-                            activeTab = if (input.isSavingsPot) GoalsTab.SAVINGS.key else GoalsTab.GOALS.key,
                         )
                     }
                     load()

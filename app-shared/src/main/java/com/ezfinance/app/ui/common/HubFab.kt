@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -24,6 +25,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ezfinance.app.ui.feature.shared.applePressClickable
 import com.ezfinance.app.ui.theme.LocalAppColors
@@ -43,6 +45,8 @@ fun BoxScope.HubPillFab(
     modifier: Modifier = Modifier,
     icon: ImageVector = PlusIcon,
     testTag: String = "hub_pill_fab",
+    bottomOffset: Dp = 98.dp,
+    applyNavigationBarInset: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
     val colors = LocalAppColors.current
@@ -62,7 +66,8 @@ fun BoxScope.HubPillFab(
     Row(
         modifier
             .align(Alignment.BottomEnd)
-            .padding(end = spacing.pageMargin, bottom = 98.dp)
+            .then(if (applyNavigationBarInset) Modifier.navigationBarsPadding() else Modifier)
+            .padding(end = spacing.pageMargin, bottom = bottomOffset)
             .graphicsLayer {
                 scaleX = enterScale
                 scaleY = enterScale

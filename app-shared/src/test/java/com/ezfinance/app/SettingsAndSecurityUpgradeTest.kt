@@ -9,6 +9,7 @@ import com.ezfinance.app.data.parseSecurityQuestions
 import com.ezfinance.app.data.serializeSecurityQuestions
 import com.ezfinance.app.data.verifySecurityAnswers
 import com.ezfinance.app.ui.feature.settings.SETTINGS_SECTIONS
+import com.ezfinance.app.ui.feature.settings.SETTINGS_SECTIONS_ONLINE
 import com.ezfinance.app.ui.theme.DockMaterial
 import com.ezfinance.app.ui.theme.DockShape
 import com.ezfinance.app.ui.theme.PuckStyle
@@ -118,29 +119,35 @@ class SettingsAndSecurityUpgradeTest {
         assertFalse("priorities" in ids)
         assertFalse("policy" in ids)
         assertFalse("licences" in ids)
-        // Offline OSS hub stays login-free: no account, support-centre, updates or request sections.
-        // (The free Pro upgrade card section stays visible.)
+        // Offline OSS hub stays login-free: no account, Pro, security, exchange, support-centre, updates or request sections.
         assertFalse("account" in ids)
-        assertTrue("pro" in ids)
+        assertFalse("pro" in ids)
+        assertFalse("security" in ids)
+        assertFalse("exchange" in ids)
         assertFalse("updates" in ids)
         assertFalse("request" in ids)
         assertFalse("support_center" in ids)
 
-        // Offline Support group keeps Help Centre + Guide outline.
+        // Offline Help & About group keeps Help Centre + App Guide + About.
         val byId = SETTINGS_SECTIONS.associateBy { it.id }
         assertTrue("help" in byId)
-        assertEquals("Support", byId.getValue("help").group)
+        assertEquals("Help & About", byId.getValue("help").group)
         assertTrue("guide" in byId)
-        assertEquals("Support", byId.getValue("guide").group)
+        assertEquals("Help & About", byId.getValue("guide").group)
+        assertTrue("about" in byId)
+        assertEquals("Help & About", byId.getValue("about").group)
         // Built screens no longer carry a misleading "Coming soon" badge.
         assertNull(byId.getValue("guide").statusBadge)
-
-        // Status badges
         assertNull(byId.getValue("help").statusBadge)
-        assertNull(byId.getValue("security").statusBadge)
         assertNull(byId.getValue("notifications").statusBadge)
         assertNull(byId.getValue("import").statusBadge)
         assertNull(byId.getValue("export-backup").statusBadge)
-        assertEquals("In review", byId.getValue("exchange").statusBadge)
+
+        // Online sections keep Pro/Security/Exchange; standalone Updates is folded into About.
+        val onlineById = SETTINGS_SECTIONS_ONLINE.associateBy { it.id }
+        assertFalse("updates" in onlineById.keys)
+        assertNull(onlineById.getValue("security").statusBadge)
+        assertEquals("In review", onlineById.getValue("exchange").statusBadge)
+        assertEquals("Help & About", onlineById.getValue("about").group)
     }
 }

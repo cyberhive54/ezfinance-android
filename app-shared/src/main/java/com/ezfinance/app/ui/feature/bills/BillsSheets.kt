@@ -1,5 +1,7 @@
 package com.ezfinance.app.ui.feature.bills
 
+import com.ezfinance.app.ui.common.ezSheetContainerColor
+
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -259,6 +261,7 @@ internal fun BillDrawerSheet(state: BillsUiState, viewModel: BillsViewModel) {
     ModalBottomSheet(
         onDismissRequest = viewModel::closeDrawer,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = ezSheetContainerColor(),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(
@@ -773,6 +776,7 @@ private fun BillWalletPickerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = ezSheetContainerColor(),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(
@@ -821,6 +825,7 @@ private fun BillContactPickerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = ezSheetContainerColor(),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(
@@ -881,6 +886,7 @@ private fun BillTransactionPickerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = ezSheetContainerColor(),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(

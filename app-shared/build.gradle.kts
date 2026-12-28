@@ -81,6 +81,8 @@ dependencies {
     implementation(libs.androidx.glance)
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.glance.material3)
+    implementation(libs.dicebear.core)
+    implementation(libs.androidsvg)
     testImplementation(libs.junit)
     testImplementation(libs.kotlin.test)
 }

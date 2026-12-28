@@ -1,5 +1,7 @@
 package com.ezfinance.app.ui.feature.subscriptions
 
+import com.ezfinance.app.ui.common.ezSheetContainerColor
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -104,6 +106,7 @@ fun SubscriptionFormSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = ezSheetContainerColor(),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(
@@ -332,6 +335,7 @@ fun SubscriptionDetailSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = ezSheetContainerColor(),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(
@@ -497,6 +501,7 @@ fun LogSubscriptionPaymentSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = ezSheetContainerColor(),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(
@@ -603,6 +608,7 @@ private fun SubscriptionWalletPickerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = ezSheetContainerColor(),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(
@@ -637,7 +643,7 @@ private fun SubscriptionWalletPickerSheet(
                     items(filtered, key = { it.id }) { wallet ->
                         AppleListRow(
                             title = wallet.name,
-                            subtitle = "${wallet.type.replaceFirstChar { c -> c.uppercase() }} · ${wallet.currency}",
+                            subtitle = "${com.ezfinance.app.ui.feature.accounts.walletTypeLabel(wallet.type)} · ${wallet.currency}",
                             trailing = if (wallet.id == selectedId) {
                                 { Icon(Icons.Filled.Check, contentDescription = "Selected", tint = colors.accentStrong, modifier = Modifier.size(18.dp)) }
                             } else null,
@@ -670,6 +676,7 @@ private fun SubscriptionCategoryPickerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = ezSheetContainerColor(),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(

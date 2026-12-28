@@ -267,8 +267,8 @@ class MunimToolRegistry(
         MunimToolDef("create_group", "Create a group with the signed-in user as owner: name, currency (3-letter code).", schema("name" to "string", "currency" to "string", required = setOf("name", "currency"))),
         MunimToolDef("add_group_expense", "Add an equal-split group expense: groupId, title, amount (>0), currency, payerUserId (your myUserId from group_balances, or a member id), optional memberUserIds to include in the split, date (YYYY-MM-DD), categoryId.", schema("groupId" to "string", "title" to "string", "amount" to "number", "currency" to "string", "payerUserId" to "string", "memberUserIds" to "array", "date" to "string", "categoryId" to "string", required = setOf("groupId", "title", "amount", "currency"))),
         MunimToolDef("add_bill", "Add a bill using the photo attached to the user's current chat message. Requires amount (>0) read from the bill; optional billNumber, billDate (YYYY-MM-DD), contactId (resolve via list_contacts), notes. Fails with a clear error when no photo is attached this turn.", schema("amount" to "number", "billNumber" to "string", "billDate" to "string", "contactId" to "string", "notes" to "string", required = setOf("amount"))),
-        MunimToolDef("create_account", "Create a money account: name, type (checking/savings/cash/credit/investment/other), currency (3-letter code). Optional openingBalance (>=0), institution, notes.", schema("name" to "string", "type" to "string", "currency" to "string", "openingBalance" to "number", "institution" to "string", "notes" to "string", required = setOf("name", "type", "currency"), enums = mapOf("type" to listOf("checking", "savings", "cash", "credit", "investment", "other")))),
-        MunimToolDef("edit_account", "Edit an account (needs confirmation): id (resolve via account_balances) plus any of name/type/currency/openingBalance/institution/notes. Current balance is derived from entries and is never edited directly.", schema("id" to "string", "name" to "string", "type" to "string", "currency" to "string", "openingBalance" to "number", "institution" to "string", "notes" to "string", required = setOf("id"), enums = mapOf("type" to listOf("checking", "savings", "cash", "credit", "investment", "other")))),
+        MunimToolDef("create_account", "Create a money account: name, type (bank/credit/wallet/other; legacy checking/savings/cash/investment accepted), currency (3-letter code). Optional openingBalance (>=0), institution, notes.", schema("name" to "string", "type" to "string", "currency" to "string", "openingBalance" to "number", "institution" to "string", "notes" to "string", required = setOf("name", "type", "currency"), enums = mapOf("type" to listOf("bank", "credit", "wallet", "other", "checking", "savings", "cash", "investment")))),
+        MunimToolDef("edit_account", "Edit an account (needs confirmation): id (resolve via account_balances) plus any of name/type/currency/openingBalance/institution/notes. Current balance is derived from entries and is never edited directly.", schema("id" to "string", "name" to "string", "type" to "string", "currency" to "string", "openingBalance" to "number", "institution" to "string", "notes" to "string", required = setOf("id"), enums = mapOf("type" to listOf("bank", "credit", "wallet", "other", "checking", "savings", "cash", "investment")))),
         MunimToolDef("edit_ledger_entry", "Edit a ledger entry (needs confirmation): id (resolve via list_ledger_entries) plus any of amount/direction(in=You Gave,out=You Got)/date/description/contactId/notes/accountId/categoryId. Omitted fields stay unchanged.", schema("id" to "string", "amount" to "number", "direction" to "string", "date" to "string", "description" to "string", "contactId" to "string", "notes" to "string", "accountId" to "string", "categoryId" to "string", required = setOf("id"), enums = mapOf("direction" to listOf("in", "out")))),
         MunimToolDef("edit_budget", "Edit a budget (needs confirmation): id (resolve via budget_status) plus any of name/amount/currency/period/startDate/endDate/categoryId. Omitted fields stay unchanged.", schema("id" to "string", "name" to "string", "amount" to "number", "currency" to "string", "period" to "string", "startDate" to "string", "endDate" to "string", "categoryId" to "string", required = setOf("id"), enums = mapOf("period" to listOf("weekly", "monthly", "yearly", "custom")))),
         MunimToolDef("edit_goal", "Edit a goal (needs confirmation): id (resolve via goal_progress) plus any of name/targetAmount/currency/startDate/endDate. Omitted fields stay unchanged.", schema("id" to "string", "name" to "string", "targetAmount" to "number", "currency" to "string", "startDate" to "string", "endDate" to "string", required = setOf("id"))),
@@ -1252,8 +1252,8 @@ class MunimToolRegistry(
         "create_account" -> {
             val accountName = args.str("name") ?: return ToolOutcome.Error("name is required")
             val type = (args.str("type") ?: "checking").trim().lowercase()
-            if (type !in setOf("checking", "savings", "cash", "credit", "investment", "other")) {
-                return ToolOutcome.Error("type must be checking, savings, cash, credit, investment or other")
+            if (type !in setOf("bank", "credit", "wallet", "other", "checking", "savings", "cash", "investment")) {
+                return ToolOutcome.Error("type must be bank, credit, wallet, or other")
             }
             val currency = munimCurrencyOrNull(args.str("currency"))
                 ?: return ToolOutcome.Error("currency is required as a 3-letter code (e.g. INR, USD) — never guess it")
@@ -1307,6 +1307,7 @@ class MunimToolRegistry(
                 } ?: current.openingBalance,
                 institution = args.str("institution") ?: current.institution,
                 notes = args.str("notes") ?: current.notes,
+                includeInBalance = current.includeInBalance,
             )
             validateAccountInput(merged.name, merged.type, merged.currency)?.let { return ToolOutcome.Error(it) }
             val beforeText = "${current.name} · ${current.type} · ${munimMoney(current.openingBalance, current.currency)}"
@@ -1986,6 +1987,7 @@ class MunimToolRegistry(
                         openingBalance = before.num("openingBalance") ?: 0.0,
                         institution = before.str("institution"),
                         notes = before.str("notes"),
+                        includeInBalance = !com.ezfinance.app.data.repository.isExcludedFromBalance(before.str("notes")),
                     ),
                 ).getOrThrow()
                 "Wallet restored to its previous values."

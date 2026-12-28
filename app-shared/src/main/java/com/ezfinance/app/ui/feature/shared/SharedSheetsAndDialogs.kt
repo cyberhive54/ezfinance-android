@@ -302,136 +302,6 @@ fun JoinGroupSheet(
     }
 }
 
-/** Cloudflare Workers + D1 live sync server status & configuration sheet. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun RelaysSheet(onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val colors = LocalAppColors.current
-    val scheme = MaterialTheme.colorScheme
-    val syncState by LocalSyncStore.state.collectAsState()
-    val connectedCount by NostrRelayPool.connectedRelayCount.collectAsState()
-    val currentUrl = syncState.prefs.syncServerUrl.ifBlank { com.ezfinance.app.data.sync.DEFAULT_CLOUDFLARE_SYNC_URL }
-    var urlDraft by remember(currentUrl) { mutableStateOf(currentUrl) }
-    var isTesting by remember { mutableStateOf(false) }
-    var feedback by remember { mutableStateOf<String?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-
-    val onlineGroups = syncState.profiles.values.count { it.isLive }
-    val queuedOps = syncState.opsByGroup.values.flatten().count { it.syncState == com.ezfinance.app.data.sync.OpSyncState.QUEUED.key }
-
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            AppleSheetHeader(title = "Online sync", onClose = onDismiss)
-            AppleGroupedCard {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Box(
-                            Modifier
-                                .size(9.dp)
-                                .clip(CircleShape)
-                                .background(if (connectedCount > 0) colors.success else colors.warning),
-                        )
-                        Text(
-                            if (connectedCount > 0) "Connected" else "Waiting to connect",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    Text(
-                        "$onlineGroups online group(s) · $queuedOps waiting to sync. Your expenses are always kept private.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            EZField(
-                label = "Sync address (advanced)",
-                value = urlDraft,
-                onValueChange = { urlDraft = it; error = null; feedback = null },
-                placeholder = com.ezfinance.app.data.sync.DEFAULT_CLOUDFLARE_SYNC_URL,
-                modifier = Modifier.fillMaxWidth().testTag("sync_server_url_input"),
-            )
-            error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.destructive) }
-            feedback?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.success) }
-
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppleSecondaryButton(
-                    text = "Save",
-                    onClick = {
-                        val cleaned = urlDraft.trim().trimEnd('/')
-                        if (!NostrCrypto.isSafeSyncServerUrl(cleaned)) {
-                            error = "Please enter a valid secure web link (https://)"
-                        } else {
-                            LocalSyncStore.updatePrefs { it.copy(syncServerUrl = cleaned) }
-                            feedback = "Sync address saved"
-                        }
-                    },
-                    modifier = Modifier.weight(1f).testTag("sync_server_save_button"),
-                )
-                EZButton(
-                    text = if (isTesting) "Checking…" else "Check & Sync",
-                    enabled = !isTesting,
-                    onClick = {
-                        val target = urlDraft.trim().trimEnd('/')
-                        if (!NostrCrypto.isSafeSyncServerUrl(target)) {
-                            error = "Please enter a valid secure web link (https://)"
-                            return@EZButton
-                        }
-                        scope.launch {
-                            isTesting = true
-                            error = null
-                            feedback = null
-                            val cloud = PlatformRuntime.backendOrNull()?.cloud
-                            if (cloud == null) {
-                                error = "Online sync is not available in EZfinance Open. Offline groups need no server."
-                            } else {
-                                cloud.checkSyncServer(target).fold(
-                                    onSuccess = { ok ->
-                                        if (ok) {
-                                            LocalSyncStore.updatePrefs { it.copy(syncServerUrl = target) }
-                                            NostrRelayPool.syncAllLiveGroups()
-                                            feedback = "Connected! Syncing your online groups."
-                                            android.widget.Toast.makeText(context, "Sync is ready", android.widget.Toast.LENGTH_SHORT).show()
-                                        } else {
-                                            error = "Could not connect right now. Check your internet and try again."
-                                        }
-                                    },
-                                    onFailure = { err ->
-                                        error = err.message ?: "Could not connect right now. Check your internet and try again."
-                                    },
-                                )
-                            }
-                            isTesting = false
-                        }
-                    },
-                    modifier = Modifier.weight(1f).testTag("sync_server_test_button"),
-                )
-            }
-            TextButton(
-                onClick = {
-                    val def = com.ezfinance.app.data.sync.DEFAULT_CLOUDFLARE_SYNC_URL
-                    urlDraft = def
-                    LocalSyncStore.updatePrefs { it.copy(syncServerUrl = def) }
-                    error = null
-                    feedback = "Restored default sync address"
-                },
-            ) {
-                Text("Use default address")
-            }
-        }
-    }
-}
-
 /** Plain-language explanation sheet for EZfinance's zero-account sync stack. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -467,79 +337,6 @@ private fun InfoBullet(icon: androidx.compose.ui.graphics.vector.ImageVector, ti
     }
 }
 
-/** Local cryptographic identity modal (display name + npub + backup shortcut). */
-@Composable
-fun SharedIdentityDialog(
-    onDismiss: () -> Unit,
-    onOpenBackupSettings: () -> Unit,
-) {
-    val context = LocalContext.current
-    val identity = remember { LocalSyncStore.identity() }
-    var nameDraft by remember { mutableStateOf(identity.displayName) }
-    val colors = LocalAppColors.current
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Your device identity") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    "EZfinance creates a silent signing key on your device so shared groups stay end-to-end encrypted without sign-ins.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                EZField(
-                    label = "Display name",
-                    value = nameDraft,
-                    onValueChange = { nameDraft = it },
-                    placeholder = "Your name",
-                    modifier = Modifier.fillMaxWidth().testTag("identity_name_input"),
-                )
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        identity.npub.take(18) + "…" + identity.npub.takeLast(8),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontFamily = FontFamily.Monospace,
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(
-                        onClick = { copyToClipboard(context, "Sync ID", identity.npub) },
-                        modifier = Modifier.size(48.dp),
-                    ) {
-                        Icon(Icons.Rounded.Share, contentDescription = "Copy public key", tint = colors.accent)
-                    }
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = { onDismiss(); onOpenBackupSettings() }) {
-                Text("Back up key")
-            }
-        },
-        confirmButton = {
-            EZButton(
-                text = "Save",
-                onClick = {
-                    if (nameDraft.isNotBlank()) LocalSyncStore.updateDisplayName(nameDraft.trim())
-                    onDismiss()
-                },
-            )
-        },
-    )
-}
-
-/**
- * Group Invite, Live Sync, Google Drive Receipt Folder & `.ezgroup` Share Sheet.
- * Replaces legacy server-only invite flow with zero-account E2EE controls.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroupInviteAndSyncSheet(
@@ -557,8 +354,6 @@ fun GroupInviteAndSyncSheet(
     val syncState by LocalSyncStore.state.collectAsState()
     val profile = syncState.profiles[groupId]
     val status by NostrRelayPool.statusForGroup(groupId).collectAsState()
-    var driveFolderDraft by remember(profile?.driveFolderUrl) { mutableStateOf(profile?.driveFolderUrl.orEmpty()) }
-    var encryptReceipts by remember(profile?.encryptDriveReceipts) { mutableStateOf(profile?.encryptDriveReceipts ?: true) }
     var confirmRotate by remember { mutableStateOf(false) }
 
     var pendingSaveFileName by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
@@ -578,10 +373,6 @@ fun GroupInviteAndSyncSheet(
             }
         }
     }
-    val pendingOpsCount = remember(syncState.opsByGroup, groupId) {
-        syncState.opsByGroup[groupId].orEmpty().count { it.syncState == com.ezfinance.app.data.sync.OpSyncState.QUEUED.key }
-    }
-
     val shareLink = remember(groupId, profile?.groupSecretHex, profile?.inviteCode) {
         NostrRelayPool.buildShareLink(groupId, groupName, emoji, type)
     }
@@ -646,27 +437,13 @@ fun GroupInviteAndSyncSheet(
                     }
                 }
                 AppleGroupedCard {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Auto-sync changes", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                Text(
-                                    if (profile.autoSync) "New expenses and settlements update automatically."
-                                    else "Paused — updates wait on your phone until you tap Sync now.",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = scheme.onSurfaceVariant,
-                                )
-                            }
-                            Switch(
-                                checked = profile.autoSync,
-                                onCheckedChange = { NostrRelayPool.setAutoSync(groupId, it) },
-                                modifier = Modifier.testTag("group_autosync_switch"),
-                            )
-                        }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Sync is automatic", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "New expenses and payments sync automatically. Changes made offline show a yellow badge and sync when internet returns or you reopen the app.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                        )
                         val syncError = (status as? com.ezfinance.app.data.sync.GroupSyncStatus.Error)?.message
                         if (!syncError.isNullOrBlank()) {
                             Text(
@@ -678,22 +455,6 @@ fun GroupInviteAndSyncSheet(
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(colors.destructive.copy(alpha = 0.10f))
                                     .padding(10.dp),
-                            )
-                        }
-                        if (pendingOpsCount > 0 || !profile.autoSync || !syncError.isNullOrBlank()) {
-                            EZButton(
-                                text = when {
-                                    !syncError.isNullOrBlank() -> "Retry sync"
-                                    pendingOpsCount > 0 -> "Sync now ($pendingOpsCount waiting)"
-                                    else -> "Sync now"
-                                },
-                                onClick = {
-                                    scope.launch {
-                                        NostrRelayPool.syncAllLiveGroups()
-                                        Toast.makeText(context, "Syncing updates…", Toast.LENGTH_SHORT).show()
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth().testTag("group_sync_now_button"),
                             )
                         }
                     }
@@ -717,59 +478,6 @@ fun GroupInviteAndSyncSheet(
                             modifier = Modifier.fillMaxWidth().testTag("group_enable_live_sync"),
                         )
                     }
-                }
-            }
-
-            // Shared Google Drive receipts folder section (drive.file scoped).
-            AppleGroupedCard {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
-                        Text("Shared receipts folder (Google Drive)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    }
-                    EZField(
-                        label = "Shared folder link",
-                        value = driveFolderDraft,
-                        onValueChange = { driveFolderDraft = it },
-                        placeholder = "https://drive.google.com/drive/folders/...",
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Encrypt bill photos", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                            Text("On = readable only inside EZfinance with group key", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
-                        }
-                        Switch(checked = encryptReceipts, onCheckedChange = { encryptReceipts = it })
-                    }
-                    AppleSecondaryButton(
-                        text = "Save folder settings",
-                        onClick = {
-                            val current = LocalSyncStore.profile(groupId) ?: com.ezfinance.app.data.sync.GroupSyncProfile(
-                                groupId = groupId,
-                                syncMode = GroupSyncMode.LOCAL.key,
-                                groupSecretHex = NostrCrypto.randomSecretHex(),
-                                channelTag = "",
-                                inviteCode = NostrCrypto.generateInviteCode(),
-                            )
-                            val urlClean = driveFolderDraft.trim().ifBlank { null }
-                            val folderId = urlClean?.substringAfter("/folders/")?.substringBefore("?")?.takeIf { it.isNotBlank() }
-                            val nextMode = when {
-                                current.isLive && folderId != null -> GroupSyncMode.NOSTR_DRIVE.key
-                                current.isLive -> GroupSyncMode.NOSTR.key
-                                else -> GroupSyncMode.LOCAL.key
-                            }
-                            LocalSyncStore.upsertProfile(
-                                current.copy(
-                                    syncMode = nextMode,
-                                    driveFolderUrl = urlClean,
-                                    driveFolderId = folderId,
-                                    encryptDriveReceipts = encryptReceipts,
-                                ),
-                            )
-                            Toast.makeText(context, "Drive settings saved", Toast.LENGTH_SHORT).show()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
                 }
             }
 

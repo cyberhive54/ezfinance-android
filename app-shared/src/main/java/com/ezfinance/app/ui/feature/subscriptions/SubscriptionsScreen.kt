@@ -42,6 +42,9 @@ import androidx.compose.ui.unit.dp
 import com.ezfinance.app.data.repository.EnrichedSubscription
 import com.ezfinance.app.data.repository.renewalCountdownLabel
 import com.ezfinance.app.data.repository.subscriptionCycleLabel
+import com.ezfinance.app.ui.feature.plan.PlanPage
+import com.ezfinance.app.ui.feature.plan.PlanSubpageError
+import com.ezfinance.app.ui.feature.plan.PlanSubpageSkeleton
 import com.ezfinance.app.ui.common.AppleConfirmModal
 import com.ezfinance.app.ui.common.AppleGroupedList
 import com.ezfinance.app.ui.common.AppleHairlineDivider
@@ -100,11 +103,14 @@ fun SubscriptionsScreen(
     }
 
     Box(modifier.fillMaxSize()) {
-        PullToRefreshBox(
-            isRefreshing = state.isLoading && state.snapshot.items.isNotEmpty(),
-            onRefresh = { viewModel.refresh() },
-            modifier = Modifier.fillMaxSize(),
-        ) {
+        when {
+            state.isLoading && state.snapshot.items.isEmpty() -> PlanSubpageSkeleton(PlanPage.SUBSCRIPTIONS)
+            !state.error.isNullOrBlank() && state.snapshot.items.isEmpty() -> PlanSubpageError("Subscriptions", { viewModel.refresh() })
+            else -> PullToRefreshBox(
+                isRefreshing = state.isLoading && state.snapshot.items.isNotEmpty(),
+                onRefresh = { viewModel.refresh() },
+                modifier = Modifier.fillMaxSize(),
+            ) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -223,6 +229,7 @@ fun SubscriptionsScreen(
                 }
             }
         }
+        }
 
         SnackbarHost(
             hostState = snackbarHostState,
@@ -231,7 +238,7 @@ fun SubscriptionsScreen(
                 .padding(bottom = 88.dp),
         )
 
-        if (!state.isLoading) {
+        if (!state.isLoading && state.error.isNullOrBlank()) {
             HubPillFab(
                 label = "Add subscription",
                 onClick = {
@@ -243,6 +250,8 @@ fun SubscriptionsScreen(
                     )
                 },
                 testTag = "subscriptions_pill_fab",
+                bottomOffset = 44.dp,
+                applyNavigationBarInset = true,
             )
         }
     }

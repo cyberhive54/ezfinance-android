@@ -67,17 +67,12 @@ interface PlatformCloud {
     suspend fun saveAiAudit(ownerId: String, entry: MunimAuditEntry): Boolean = false
     suspend fun uploadPendingAttachments(engine: LocalFinanceEngine, userId: String): Int = 0
     suspend fun resolveCloudAttachment(attachment: AttachmentRow): String? = null
-    suspend fun uploadProfilePhoto(bytes: ByteArray, mime: String): Result<String> =
-        uploadImage(bytes, mime, "profile")
     suspend fun uploadImage(bytes: ByteArray, mime: String, module: String): Result<String> =
         Result.failure(IllegalStateException("Online image upload is not available."))
     fun signerBridge(): com.ezfinance.app.data.repository.SignerBridge? = null
     suspend fun sendNudgePush(nudge: SharedNudgeRow, recipientPubKey: String?): Result<Unit> =
         Result.success(Unit)
     val defaultSyncServerUrl: String get() = ""
-    val defaultNostrRelays: List<String> get() = emptyList()
-    suspend fun checkSyncServer(url: String): Result<Boolean> =
-        Result.failure(IllegalStateException("Online sync is not available in this build."))
     suspend fun onSessionChanged(context: Context, userId: String?) {}
 }
 
@@ -107,8 +102,8 @@ interface PlatformMunimRemote {
 
 /** Online group sync backend (Cloudflare sync + Nostr-compatible envelopes). */
 interface PlatformOnlineGroups {
-    val connectedRelayCount: StateFlow<Int>
     val lastSyncAtMs: StateFlow<Long>
+    val syncSummary: StateFlow<com.ezfinance.app.data.sync.OnlineSyncSummary>
     var onRemoteOpApplied: ((groupId: String, op: GroupOp) -> Unit)?
 
     fun statusForGroup(groupId: String): StateFlow<GroupSyncStatus>
@@ -126,7 +121,6 @@ interface PlatformOnlineGroups {
     fun resetInviteCode(groupId: String, name: String, emoji: String, type: String, currency: String): GroupSyncProfile?
     fun publishOp(op: GroupOp, forceSend: Boolean = false)
     fun queueAndMaybePublish(groupId: String, opType: GroupOpType, payloadJson: String)
-    fun setAutoSync(groupId: String, enabled: Boolean)
     fun flushOutbox()
     fun subscribeGroup(profile: GroupSyncProfile)
     fun syncAllLiveGroups()
@@ -148,6 +142,12 @@ interface PlatformStore {
     suspend fun qualifyReferral(groupId: String) {}
 }
 
+/** Optional Pro-only automatic backup alert toggle shown inside shared Notification controls. */
+interface PlatformBackupAlerts {
+    val enabled: StateFlow<Boolean>
+    fun setEnabled(enabled: Boolean)
+}
+
 /** Paid-only composable screens injected by the private platform. */
 typealias PaywallSheetHook = @Composable (
     request: PaywallRequest,
@@ -162,11 +162,8 @@ typealias ProSettingsScreenHook = @Composable (
     modifier: Modifier,
 ) -> Unit
 
-typealias CloudSyncScreenHook = @Composable () -> Unit
-
 typealias BackupAndSyncScreenHook = @Composable (
     onOpenLegacyExport: () -> Unit,
-    onOpenLegacySelfHosted: () -> Unit,
     onOpenAccount: () -> Unit,
     modifier: Modifier,
 ) -> Unit
@@ -199,7 +196,6 @@ typealias UpdateOverlaysHook = @Composable (backdrop: Backdrop, onOpenUpdates: (
 interface PlatformUi {
     val paywallSheet: PaywallSheetHook?
     val proSettingsScreen: ProSettingsScreenHook?
-    val cloudSyncScreen: CloudSyncScreenHook?
     val backupAndSyncScreen: BackupAndSyncScreenHook?
     val supportCenterScreen: SupportCenterScreenHook?
     val supportThreadScreen: SupportThreadScreenHook?
@@ -219,6 +215,7 @@ interface PlatformBackend {
     val cloud: PlatformCloud?
     val ui: PlatformUi?
     val store: PlatformStore?
+    val backupAlerts: PlatformBackupAlerts? get() = null
     val onlineGroups: PlatformOnlineGroups?
     val modelDownloader: PlatformModelDownloader?
     val munimRemote: PlatformMunimRemote?

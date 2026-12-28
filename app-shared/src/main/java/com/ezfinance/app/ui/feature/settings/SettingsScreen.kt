@@ -96,7 +96,7 @@ import java.util.Locale
 
 /**
  * Apple iOS-styled Settings hub: rounded search field, scrollable group filter pills,
- * Profile & Storage summary hero card (with onboarding display name & local photo),
+ * Profile & Storage summary hero card (with onboarding display name & local avatar),
  * grouped inset sections with status pills, and centered confirmation modal for Sign out.
  */
 @Composable
@@ -109,8 +109,6 @@ fun SettingsScreen(
     var query by remember { mutableStateOf("") }
     var group by remember { mutableStateOf("All") }
     var confirmSignOut by remember { mutableStateOf(false) }
-    var showRelaysSheet by remember { mutableStateOf(false) }
-    var showIdentityDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val colors = LocalAppColors.current
     val capturePrefs = remember(context) { CapturePrefs(context) }
@@ -160,7 +158,7 @@ fun SettingsScreen(
                 "$resolvedProfileName · ${state.profileEmail}"
             resolvedProfileName.isNotBlank() -> "$resolvedProfileName · On-device profile"
             state.profileEmail.isNotBlank() -> state.profileEmail
-            else -> "Name and on-device photo"
+            else -> "Name and avatar"
         }
         "appearance" -> "${
             state.theme.palette.name.lowercase().replaceFirstChar { it.uppercase() }
@@ -171,16 +169,7 @@ fun SettingsScreen(
         "dock" -> "$dockLabel · $dockShapeLabel"
         "import" -> "CSV import to personal or ledger"
         "export-backup" -> "Backup snapshots & Start fresh wipe"
-        "cloud-sync" -> {
-            if (!online) {
-                "Saved on your phone - ${localStats.totalRecords} local records"
-            } else if (isCloud) {
-                val pending = localStats.pendingSyncCount
-                if (pending > 0) "Supabase SQL - $pending pending sync" else "Supabase SQL - Connected"
-            } else {
-                "Saved on your phone - ${localStats.totalRecords} local records"
-            }
-        }
+        "cloud-sync" -> "Saved on your phone - ${localStats.totalRecords} local records"
         "exchange" -> state.exchangeSummary ?: "Daily reference rates"
         "notifications" -> "AutoCapture alerts & inbox toggles"
         "notifications_inbox" -> "Support replies & EZfinance announcements"
@@ -190,10 +179,10 @@ fun SettingsScreen(
         "security" -> if (online) "Cloud sign-in & password controls" else "App lock and local privacy controls"
         "privacy" -> "PIN lock · biometrics · security questions"
         "permissions" -> permissionSummary(context)
-        "help" -> if (online) "FAQ & support" else "FAQ & offline guide"
+        "help" -> "FAQ & offline guide"
         "support_center" -> "Threads, replies & new requests"
         "request" -> "Bug reports & feature requests"
-        "guide" -> if (online) "Navigation, features & Supabase outline" else "Navigation, features & privacy"
+        "guide" -> "Navigation, features & privacy"
         "updates" -> "Check GitHub Releases for newer builds"
         "about" -> "v${com.ezfinance.app.BuildConfig.VERSION_NAME} · Privacy policy & licences"
         else -> ""
@@ -295,7 +284,7 @@ fun SettingsScreen(
                 contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (group == "All") {
+                if (group == "All" && online) {
                     item(key = "apple-settings-hero") {
                         SettingsProfileHeroCard(
                             profileName = resolvedProfileName.ifBlank { "EZfinance Wallet" },
@@ -308,7 +297,7 @@ fun SettingsScreen(
                             localRecords = localStats.totalRecords,
                             pendingSync = localStats.pendingSyncCount,
                             onOpenProfile = { onOpenSection(Routes.SETTINGS_PROFILE) },
-                            onOpenStorage = { onOpenSection(Routes.SETTINGS_CLOUD_SYNC) },
+                            onOpenStorage = { onOpenSection(Routes.SETTINGS_EXPORT_BACKUP) },
                         )
                     }
                     if (online && !isSignedIn) {
@@ -323,34 +312,6 @@ fun SettingsScreen(
                             signedIn = isSignedIn,
                             onClick = { onOpenSection(Routes.SETTINGS_PRO) },
                         )
-                    }
-                    item(key = "sync-identity-shortcuts") {
-                        val syncState by com.ezfinance.app.data.sync.LocalSyncStore.state.collectAsState()
-                        val relayCount by com.ezfinance.app.data.sync.NostrRelayPool.connectedRelayCount.collectAsState()
-                        val liveCount = syncState.profiles.values.count { it.isLive }
-                        SettingsCardGroup {
-                            SettingsNavRow(
-                                title = if (online) "Online sync" else "Group sync",
-                                tile = { SectionTile("cloud-sync", "Sync") },
-                                subtitle = if (!online) {
-                                    "Offline groups only - saved on this device"
-                                } else {
-                                    when {
-                                        relayCount > 0 -> "Connected - Private & encrypted - $liveCount online"
-                                        liveCount > 0 -> "$liveCount online group(s) - tap to sync"
-                                        else -> "Private & encrypted - tap to manage"
-                                    }
-                                },
-                                onClick = { showRelaysSheet = true },
-                            )
-                            SettingsDivider(startInset = 64.dp)
-                            SettingsNavRow(
-                                title = "Your sync ID",
-                                subtitle = "${syncState.identity.displayName} · ID ${syncState.identity.npub.take(10)}…",
-                                tile = { SectionTile("profile", syncState.identity.displayName) },
-                                onClick = { showIdentityDialog = true },
-                            )
-                        }
                     }
                 }
 
@@ -399,18 +360,6 @@ fun SettingsScreen(
         )
     }
 
-    if (showRelaysSheet) {
-        com.ezfinance.app.ui.feature.shared.RelaysSheet(
-            onDismiss = { showRelaysSheet = false },
-        )
-    }
-
-    if (showIdentityDialog) {
-        com.ezfinance.app.ui.feature.shared.SharedIdentityDialog(
-            onDismiss = { showIdentityDialog = false },
-            onOpenBackupSettings = { onOpenSection(Routes.SETTINGS_EXPORT_BACKUP) },
-        )
-    }
 }
 
 @Composable
@@ -552,7 +501,7 @@ private fun SettingsProfileHeroCard(
                     if (avatarBitmap != null) {
                         Image(
                             bitmap = avatarBitmap.asImageBitmap(),
-                            contentDescription = "Profile photo",
+                            contentDescription = "Profile avatar",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.size(52.dp),
                         )

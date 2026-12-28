@@ -49,6 +49,12 @@ import com.ezfinance.app.ui.common.EZPillRow
 import com.ezfinance.app.ui.common.EZSkeleton
 import com.ezfinance.app.domain.tier.CapKind
 import com.ezfinance.app.ui.common.HubPillFab
+import com.ezfinance.app.ui.feature.plan.LocalPlanChrome
+import com.ezfinance.app.ui.feature.plan.PlanBillsView
+import com.ezfinance.app.ui.feature.plan.PlanContextLink
+import com.ezfinance.app.ui.feature.plan.PlanPage
+import com.ezfinance.app.ui.feature.plan.PlanSubpageError
+import com.ezfinance.app.ui.feature.plan.PlanSubpageSkeleton
 import com.ezfinance.app.ui.feature.pro.CapGateDialogHost
 import com.ezfinance.app.ui.feature.pro.CapReadOnlyPill
 import com.ezfinance.app.ui.feature.pro.LocalEffectiveAccess
@@ -70,7 +76,10 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 @Composable
-private fun BillsHeroCard(state: BillsUiState) {
+private fun BillsHeroCard(
+    state: BillsUiState,
+    onOpenReceipts: () -> Unit,
+) {
     val colors = LocalAppColors.current
     val prefs = LocalFormatPreferences.current
     val unpaidBills = state.bills.filter { extractBillMeta(it.notes).status != "paid" }
@@ -84,29 +93,41 @@ private fun BillsHeroCard(state: BillsUiState) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            AppleIconBadge(
-                icon = ReceiptIcon,
-                tint = colors.accentStrong,
-                containerColor = colors.accentSoft,
-                size = 42.dp,
-                iconSize = 21.dp,
-                cornerRadius = 13.dp,
-            )
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "Unpaid bills",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                AppleIconBadge(
+                    icon = ReceiptIcon,
+                    tint = colors.accentStrong,
+                    containerColor = colors.accentSoft,
+                    size = 42.dp,
+                    iconSize = 21.dp,
+                    cornerRadius = 13.dp,
                 )
-                Text(
-                    formatAmount(unpaidTotal, prefs),
-                    style = MaterialTheme.typography.headlineSmall.merge(AppleTnumStyle),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "Unpaid bills",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        money(prefs.defaultCurrency, unpaidTotal, prefs),
+                        style = MaterialTheme.typography.headlineSmall.merge(AppleTnumStyle),
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
             }
+            PlanContextLink(
+                text = "Receipts",
+                icon = ReceiptIcon,
+                onClick = onOpenReceipts,
+                testTag = "bills_receipts_link",
+            )
         }
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -269,11 +290,15 @@ fun BillsScreen(
     modifier: Modifier = Modifier,
     pendingBill: CapturedItem? = null,
     onPendingBillConsumed: () -> Unit = {},
+    billsView: PlanBillsView = PlanBillsView.VAULT,
 ) {
     val state by viewModel.uiState.collectAsState()
     val spacing = LocalAppSpacing.current
     val access = LocalEffectiveAccess.current
     val capGate = rememberCapGateState()
+    val chrome = LocalPlanChrome.current
+    val isVault = billsView == PlanBillsView.VAULT
+    val pageTitle = if (isVault) "Bills vault" else "Bills receipts"
     val readOnlyBillIds = remember(state.bills, access) {
         readOnlyCapIds(
             access,
@@ -303,6 +328,14 @@ fun BillsScreen(
         }
     }
 
+    fun openReceipts() {
+        chrome?.openBillsView(PlanBillsView.RECEIPTS) ?: viewModel.selectTab(BillsTab.RECEIPTS.key)
+    }
+
+    fun openVault() {
+        chrome?.openBillsView(PlanBillsView.VAULT) ?: viewModel.selectTab(BillsTab.VAULT.key)
+    }
+
     val filteredBills = remember(state.bills, state.searchQuery, state.statusFilter, state.folderFilter, state.contactNames, state.today) {
         val needle = state.searchQuery.trim().lowercase()
         state.bills.filter { bill ->
@@ -327,31 +360,52 @@ fun BillsScreen(
     }
 
     Box(modifier.fillMaxSize()) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .padding(horizontal = spacing.pageMargin, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
         when {
-            state.isLoading -> EZSkeleton(rows = 4)
-            state.error != null -> EZErrorState(message = state.error!!, onRetry = viewModel::load)
-            else -> {
-                BillsHeroCard(state = state)
-
-                AppleSegmentedControl(
-                    options = BillsTab.entries,
-                    selected = BillsTab.entries.firstOrNull { it.key == state.activeTab } ?: BillsTab.VAULT,
-                    onSelect = { viewModel.selectTab(it.key) },
-                    label = { tab ->
-                        when (tab) {
-                            BillsTab.VAULT -> "Vault (${state.bills.size})"
-                            BillsTab.RECEIPTS -> "Receipts (${state.transactionAttachments.size})"
+            state.isLoading -> PlanSubpageSkeleton(PlanPage.BILLS)
+            state.error != null -> PlanSubpageError(pageTitle, viewModel::load)
+            !isVault -> {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = spacing.pageMargin, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (state.transactionAttachments.isEmpty()) {
+                        EZEmptyState(
+                            icon = ReceiptIcon,
+                            title = "No transaction receipts yet",
+                            subtitle = "Receipts attached directly to transactions will show up here automatically.",
+                            secondaryActionLabel = "Back to bills vault",
+                            onSecondaryAction = { openVault() },
+                            testTag = "bills_receipts_empty_state",
+                        )
+                    } else {
+                        val txById = remember(state.transactions) { state.transactions.associateBy { it.id } }
+                        LazyColumn(
+                            Modifier.fillMaxSize().weight(1f),
+                            state = listState,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(bottom = 104.dp),
+                        ) {
+                            items(state.transactionAttachments, key = { it.id }) { att ->
+                                TransactionAttachmentCard(
+                                    attachment = att,
+                                    tx = txById[att.entityId],
+                                    onClick = { viewModel.openViewAttachment(att.id) },
+                                )
+                            }
                         }
-                    },
-                )
-
-                if (state.activeTab == BillsTab.VAULT.key) {
+                    }
+                }
+            }
+            else -> {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = spacing.pageMargin, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    BillsHeroCard(state = state, onOpenReceipts = { openReceipts() })
                     EZField(
                         label = "Search bills",
                         value = state.searchQuery,
@@ -407,43 +461,20 @@ fun BillsScreen(
                             }
                         }
                     }
-                } else {
-                    if (state.transactionAttachments.isEmpty()) {
-                        EZEmptyState(
-                            icon = ReceiptIcon,
-                            title = "No transaction receipts yet",
-                            subtitle = "Receipts attached directly to transactions will show up here automatically.",
-                        )
-                    } else {
-                        val txById = remember(state.transactions) { state.transactions.associateBy { it.id } }
-                        LazyColumn(
-                            Modifier.fillMaxSize().weight(1f),
-                            state = listState,
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            contentPadding = PaddingValues(bottom = 104.dp),
-                        ) {
-                            items(state.transactionAttachments, key = { it.id }) { att ->
-                                TransactionAttachmentCard(
-                                    attachment = att,
-                                    tx = txById[att.entityId],
-                                    onClick = { viewModel.openViewAttachment(att.id) },
-                                )
-                            }
-                        }
-                    }
                 }
             }
         }
-    }
-    if (!state.isLoading && state.error == null) {
-        HubPillFab(
-            label = "Add bill",
-            onClick = {
-                capGate.requestCreate(CapKind.BILLS, state.bills.size, access, viewModel::openCreate)
-            },
-            testTag = "bills_pill_fab",
-        )
-    }
+        if (isVault && !state.isLoading && state.error == null) {
+            HubPillFab(
+                label = "Add bill",
+                onClick = {
+                    capGate.requestCreate(CapKind.BILLS, state.bills.size, access, viewModel::openCreate)
+                },
+                testTag = "bills_pill_fab",
+                bottomOffset = 44.dp,
+                applyNavigationBarInset = true,
+            )
+        }
     }
 
     CapGateDialogHost(state = capGate, access = access)

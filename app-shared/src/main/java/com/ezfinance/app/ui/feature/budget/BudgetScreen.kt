@@ -1,6 +1,5 @@
 package com.ezfinance.app.ui.feature.budget
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,13 +9,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,53 +24,64 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ezfinance.app.data.model.CategoryRow
 import com.ezfinance.app.data.repository.Account
+import com.ezfinance.app.data.repository.BudgetHistoryStatus
 import com.ezfinance.app.data.repository.BudgetItem
 import com.ezfinance.app.data.repository.BudgetSnapshot
-import com.ezfinance.app.data.repository.extractBudgetWalletId
+import com.ezfinance.app.data.repository.GroupSummary
+import com.ezfinance.app.data.repository.budgetHistoryGroups
+import com.ezfinance.app.data.repository.budgetHistoryStatusOf
+import com.ezfinance.app.data.repository.budgetScopeMarkers
 import com.ezfinance.app.data.repository.groupBudgets
+import com.ezfinance.app.domain.tier.CapKind
 import com.ezfinance.app.ui.common.AppleGroupedCard
 import com.ezfinance.app.ui.common.AppleHeroCard
 import com.ezfinance.app.ui.common.AppleIconBadge
 import com.ezfinance.app.ui.common.AppleProgressBar
 import com.ezfinance.app.ui.common.AppleSectionHeader
-import com.ezfinance.app.ui.common.AppleSegmentedControl
 import com.ezfinance.app.ui.common.AppleStatusPill
 import com.ezfinance.app.ui.common.AppleTnumStyle
 import com.ezfinance.app.ui.common.ChartIcon
+import com.ezfinance.app.ui.common.ClockIcon
 import com.ezfinance.app.ui.common.EZEmptyState
-import com.ezfinance.app.ui.common.EZErrorState
-import com.ezfinance.app.ui.common.EZPillRow
-import com.ezfinance.app.ui.common.EZSkeleton
-import com.ezfinance.app.domain.tier.CapKind
 import com.ezfinance.app.ui.common.HubPillFab
-import com.ezfinance.app.ui.feature.pro.CapGateDialogHost
-import com.ezfinance.app.ui.feature.pro.CapReadOnlyPill
-import com.ezfinance.app.ui.feature.pro.LocalEffectiveAccess
-import com.ezfinance.app.ui.feature.pro.readOnlyCapIds
-import com.ezfinance.app.ui.feature.pro.rememberCapGateState
+import com.ezfinance.app.ui.common.LayersIcon
 import com.ezfinance.app.ui.common.LocalFormatPreferences
 import com.ezfinance.app.ui.common.MultiCurrencySummaryRow
-import com.ezfinance.app.ui.common.PlusIcon
 import com.ezfinance.app.ui.common.Pressable
 import com.ezfinance.app.ui.common.TagIcon
 import com.ezfinance.app.ui.common.WalletIcon
 import com.ezfinance.app.ui.common.money
 import com.ezfinance.app.ui.common.planningIconForKey
-import com.ezfinance.app.ui.common.resolvePlanningColor
+import com.ezfinance.app.ui.feature.plan.LocalPlanChrome
+import com.ezfinance.app.ui.feature.plan.PlanContextLink
+import com.ezfinance.app.ui.feature.plan.PlanPage
+import com.ezfinance.app.ui.feature.plan.PlanPillRow
+import com.ezfinance.app.ui.feature.plan.PlanSubpageError
+import com.ezfinance.app.ui.feature.plan.PlanSubpageSkeleton
+import com.ezfinance.app.ui.feature.pro.CapGateDialogHost
+import com.ezfinance.app.ui.feature.pro.CapGateState
+import com.ezfinance.app.ui.feature.pro.CapReadOnlyPill
+import com.ezfinance.app.ui.feature.pro.LocalEffectiveAccess
+import com.ezfinance.app.ui.feature.pro.readOnlyCapIds
+import com.ezfinance.app.ui.feature.pro.rememberCapGateState
 import com.ezfinance.app.ui.navigation.RegisterScrollChrome
 import com.ezfinance.app.ui.theme.LocalAppColors
 import com.ezfinance.app.ui.theme.LocalAppSpacing
-import com.kyant.shapes.Capsule
+import kotlin.math.roundToInt
 
 @Composable
-private fun KpiBand(kpis: BudgetKpis) {
+private fun BudgetHeroBand(
+    kpis: BudgetKpis,
+    historyCount: Int,
+    onOpenHistory: () -> Unit,
+) {
     val colors = LocalAppColors.current
     val totalBudget = kpis.budgeted.values.sum()
     val totalSpent = kpis.spent.values.sum()
@@ -82,23 +91,33 @@ private fun KpiBand(kpis: BudgetKpis) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            AppleIconBadge(
-                icon = ChartIcon,
-                tint = colors.accentStrong,
-                containerColor = colors.accentSoft,
-                size = 42.dp,
-                iconSize = 21.dp,
-                cornerRadius = 13.dp,
-            )
-            Column(Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                AppleIconBadge(
+                    icon = ChartIcon,
+                    tint = colors.accentStrong,
+                    containerColor = colors.accentSoft,
+                    size = 42.dp,
+                    iconSize = 21.dp,
+                    cornerRadius = 13.dp,
+                )
                 Text(
                     "Remaining this period",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            PlanContextLink(
+                text = "History" + if (historyCount > 0) " ($historyCount)" else "",
+                icon = ClockIcon,
+                onClick = onOpenHistory,
+                testTag = "budget_history_link",
+            )
         }
         Spacer(Modifier.height(8.dp))
         MultiCurrencySummaryRow(amountsByCurrency = kpis.remaining)
@@ -145,10 +164,73 @@ private fun KpiBand(kpis: BudgetKpis) {
 }
 
 @Composable
+private fun BudgetHistoryHeroBand(
+    snapshot: BudgetSnapshot,
+) {
+    val kpis = remember(snapshot.history) { budgetKpisFor(snapshot.history) }
+    val statuses = remember(snapshot.history, snapshot.logs) {
+        snapshot.history.map { budgetHistoryStatusOf(it, snapshot.logs) }
+    }
+    val slate = Color(0xFF64748B)
+    AppleHeroCard(accentColor = slate) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            AppleIconBadge(
+                icon = ClockIcon,
+                tint = slate,
+                containerColor = slate.copy(alpha = 0.14f),
+                size = 42.dp,
+                iconSize = 21.dp,
+                cornerRadius = 13.dp,
+            )
+            Text(
+                "Total spent in history",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        MultiCurrencySummaryRow(amountsByCurrency = kpis.spent)
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("Finished", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    statuses.count { it == BudgetHistoryStatus.FINISHED }.toString(),
+                    style = MaterialTheme.typography.titleSmall.merge(AppleTnumStyle),
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Text("Rolled over", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    statuses.count { it == BudgetHistoryStatus.ROLLED_OVER }.toString(),
+                    style = MaterialTheme.typography.titleSmall.merge(AppleTnumStyle),
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text("Archived", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    statuses.count { it == BudgetHistoryStatus.ARCHIVED }.toString(),
+                    style = MaterialTheme.typography.titleSmall.merge(AppleTnumStyle),
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun BudgetRow(
     item: BudgetItem,
     categories: List<CategoryRow>,
     wallets: List<Account>,
+    groups: List<GroupSummary>,
     isReadOnly: Boolean = false,
     onClick: () -> Unit,
 ) {
@@ -163,21 +245,26 @@ private fun BudgetRow(
     }
     val scope = budgetScopeOf(item)
     val category = item.budget.categoryId?.let { id -> categories.firstOrNull { it.id == id } }
-    val wallet = extractBudgetWalletId(item.budget.notes)?.let { id -> wallets.firstOrNull { it.id == id } }
-    val badgeIcon = when (scope) {
-        BudgetScope.CATEGORY -> planningIconForKey(category?.icon, TagIcon)
-        BudgetScope.WALLET -> WalletIcon
-        BudgetScope.OVERALL -> ChartIcon
+    val markers = budgetScopeMarkers(item.budget.notes)
+    val wallet = markers.walletId?.let { id -> wallets.firstOrNull { it.id == id } }
+    val groupName = markers.groupId?.let { id ->
+        groups.firstOrNull { it.id == id }?.name ?: markers.groupName ?: "Group"
     }
-    val badgeTint = when (scope) {
-        BudgetScope.CATEGORY -> resolvePlanningColor(category?.color, barColor)
-        else -> barColor
+    val badgeIcon = when (scope) {
+        BudgetScope.CATEGORY -> budgetCategoryIcon(category)
+        BudgetScope.WALLET -> WalletIcon
+        BudgetScope.PERSONAL -> Icons.Filled.Favorite
+        BudgetScope.GROUP -> LayersIcon
+        BudgetScope.OVERALL -> ChartIcon
     }
     val scopeChip = when (scope) {
         BudgetScope.CATEGORY -> category?.name ?: "Category"
         BudgetScope.WALLET -> wallet?.name ?: "Wallet"
+        BudgetScope.PERSONAL -> "Personal"
+        BudgetScope.GROUP -> groupName ?: "Group"
         BudgetScope.OVERALL -> "Overall"
     }
+    val percent = item.percent.roundToInt()
 
     Pressable(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         AppleGroupedCard {
@@ -188,8 +275,8 @@ private fun BudgetRow(
             ) {
                 AppleIconBadge(
                     icon = badgeIcon,
-                    tint = badgeTint,
-                    containerColor = badgeTint.copy(alpha = 0.12f),
+                    tint = barColor,
+                    containerColor = barColor.copy(alpha = 0.12f),
                 )
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -219,14 +306,14 @@ private fun BudgetRow(
                     )
                 }
                 AppleStatusPill(
-                    text = "${item.percent.toInt()}%",
+                    text = "$percent%",
                     color = barColor,
                     backgroundColor = barColor.copy(alpha = 0.12f),
                 )
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
             AppleProgressBar(
-                fraction = (item.percent / 100.0).toFloat(),
+                fraction = (item.percent / 100.0).toFloat().coerceIn(0f, 1f),
                 color = barColor,
                 height = 7.dp,
             )
@@ -241,7 +328,7 @@ private fun BudgetRow(
                 )
                 Text(
                     if (over) "Over by ${money(item.budget.currency, item.spent - item.budget.amount, prefs)}"
-                    else "${money(item.budget.currency, item.remaining, prefs)} left",
+                    else "${money(item.budget.currency, (item.budget.amount - item.spent).coerceAtLeast(0.0), prefs)} left",
                     style = MaterialTheme.typography.labelMedium.merge(AppleTnumStyle),
                     fontWeight = FontWeight.SemiBold,
                     color = if (over) colors.destructive else MaterialTheme.colorScheme.onSurface,
@@ -252,14 +339,16 @@ private fun BudgetRow(
 }
 
 @Composable
-private fun BudgetLists(
+private fun ActiveBudgetsContent(
     state: BudgetUiState,
     snapshot: BudgetSnapshot,
     viewModel: BudgetViewModel,
-    modifier: Modifier = Modifier,
+    capGate: CapGateState,
+    access: com.ezfinance.app.domain.tier.EffectiveAccess,
+    onOpenHistory: () -> Unit,
+    onOpenBudgets: () -> Unit,
 ) {
-    val access = LocalEffectiveAccess.current
-    val capGate = rememberCapGateState()
+    val spacing = LocalAppSpacing.current
     val listState = rememberLazyListState()
     RegisterScrollChrome(listState)
     val readOnlyIds = remember(snapshot.active, access) {
@@ -269,70 +358,106 @@ private fun BudgetLists(
             snapshot.active.map { it.budget }.sortedBy { it.createdAt }.map { it.id },
         )
     }
-    val tabItems = itemsForTab(snapshot, state.tab)
-    val filteredItems = when (state.scopeFilter) {
-        BudgetScope.OVERALL.key -> tabItems.filter { budgetScopeOf(it) == BudgetScope.OVERALL }
-        BudgetScope.CATEGORY.key -> tabItems.filter { budgetScopeOf(it) == BudgetScope.CATEGORY }
-        BudgetScope.WALLET.key -> tabItems.filter { budgetScopeOf(it) == BudgetScope.WALLET }
-        else -> tabItems
+    val active = snapshot.active
+    val filtered = remember(active, state.scopeFilter) {
+        active.filter { state.scopeFilter == "all" || budgetScopeOf(it).key == state.scopeFilter }
     }
-
-    CapGateDialogHost(state = capGate, access = access)
-
-    if (filteredItems.isEmpty()) {
-        val isHistory = state.tab == BudgetTab.HISTORY.key
-        EZEmptyState(
-            icon = ChartIcon,
-            title = if (isHistory) "No finished budgets yet" else "No budgets match this filter",
-            subtitle = if (isHistory) {
-                "Rolled-over and completed budgets appear here so you can review past periods."
-            } else {
-                "Create a weekly, monthly, or custom spending limit across your overall spending, categories, or wallets."
-            },
-            primaryActionLabel = "Create a budget",
-            onPrimaryAction = {
-                capGate.requestCreate(CapKind.BUDGETS, snapshot.active.size, access, viewModel::openCreate)
-            },
-            secondaryActionLabel = if (state.scopeFilter != "all") "Show all budgets" else if (isHistory) "View active budgets" else null,
-            onSecondaryAction = if (state.scopeFilter != "all") {
-                { viewModel.selectScopeFilter("all") }
-            } else if (isHistory) {
-                { viewModel.selectTab(BudgetTab.ACTIVE.key) }
-            } else null,
-            testTag = if (isHistory) "budget_history_empty_state" else "budget_active_empty_state",
-        )
-        return
+    val categoryNames = remember(state.categories) { state.categories.associate { it.id to it.name } }
+    val groupNames = remember(state.groups) { state.groups.associate { it.id to it.name } }
+    val groups = remember(filtered, categoryNames, groupNames, state.scopeFilter) {
+        if (state.scopeFilter == "all") groupBudgets(filtered, categoryNames, groupNames) else emptyList()
+    }
+    val kpis = remember(active) { budgetKpisFor(active) }
+    fun requestCreate() {
+        capGate.requestCreate(CapKind.BUDGETS, snapshot.active.size, access, viewModel::openCreate)
     }
 
     LazyColumn(
-        modifier,
+        Modifier.fillMaxSize(),
         state = listState,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(bottom = 104.dp),
+        contentPadding = PaddingValues(start = spacing.pageMargin, end = spacing.pageMargin, top = 10.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (state.tab == BudgetTab.ACTIVE.key && state.scopeFilter == "all") {
-            groupBudgets(filteredItems).forEach { group ->
-                val headerLabel = if (group.key != "overall" && group.key != "wallets") {
-                    state.categories.firstOrNull { it.id == group.key }?.name ?: group.label
-                } else group.label
-                item(key = "group_${group.key}_${group.label}") {
-                    AppleSectionHeader(title = headerLabel)
+        item(key = "budget_hero") {
+            BudgetHeroBand(kpis = kpis, historyCount = snapshot.history.size, onOpenHistory = onOpenHistory)
+        }
+        item(key = "budget_scope_pills") {
+            PlanPillRow(
+                options = listOf("all") + BudgetScope.entries.map { it.key },
+                selected = state.scopeFilter,
+                onSelect = viewModel::selectScopeFilter,
+                label = { key ->
+                    if (key == "all") "All" else BudgetScope.entries.firstOrNull { it.key == key }?.label ?: key
+                },
+                showCheckWhenSelected = { it == "all" },
+                testTagFor = { "budget_scope_pill_$it" },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (filtered.isEmpty()) {
+            val hasAny = snapshot.active.isNotEmpty() || snapshot.history.isNotEmpty()
+            val hasActive = active.isNotEmpty()
+            val hasFilter = state.scopeFilter != "all"
+            val title = when {
+                hasFilter && hasActive -> "No budgets match this filter"
+                hasAny && !hasActive -> "No active budgets"
+                else -> "No budgets yet"
+            }
+            val copy = when {
+                hasFilter && hasActive -> "Try another scope or show all budgets."
+                hasAny && !hasActive -> "Create a new budget or open history to review finished and archived budgets."
+                else -> "Create a weekly, monthly, yearly, or custom spending limit across your overall spending, categories, or wallets."
+            }
+            val primaryLabel = if (hasFilter && hasActive) "Show all budgets" else "Create a budget"
+            val primaryAction: () -> Unit = if (hasFilter && hasActive) {
+                { viewModel.selectScopeFilter("all") }
+            } else {
+                { requestCreate() }
+            }
+            val secondaryLabel = when {
+                hasFilter && hasActive -> "Create a budget"
+                !hasActive && snapshot.history.isNotEmpty() -> "View history"
+                else -> null
+            }
+            val secondaryAction: (() -> Unit)? = when {
+                hasFilter && hasActive -> { { requestCreate() } }
+                !hasActive && snapshot.history.isNotEmpty() -> onOpenHistory
+                else -> null
+            }
+            item(key = "budget_empty") {
+                EZEmptyState(
+                    icon = ChartIcon,
+                    title = title,
+                    subtitle = copy,
+                    primaryActionLabel = primaryLabel,
+                    onPrimaryAction = primaryAction,
+                    secondaryActionLabel = secondaryLabel,
+                    onSecondaryAction = secondaryAction,
+                    testTag = "budget_empty_state",
+                )
+            }
+        } else if (state.scopeFilter == "all") {
+            groups.forEach { group ->
+                item(key = "budget_group_${group.key}_${group.label}") {
+                    AppleSectionHeader(title = group.label)
                 }
                 items(group.items, key = { it.budget.id }) { entry ->
                     BudgetRow(
                         entry,
                         state.categories,
                         state.wallets,
+                        state.groups,
                         isReadOnly = entry.budget.id in readOnlyIds,
                     ) { viewModel.openView(entry.budget.id) }
                 }
             }
         } else {
-            items(filteredItems, key = { it.budget.id }) { entry ->
+            items(filtered, key = { it.budget.id }) { entry ->
                 BudgetRow(
                     entry,
                     state.categories,
                     state.wallets,
+                    state.groups,
                     isReadOnly = entry.budget.id in readOnlyIds,
                 ) { viewModel.openView(entry.budget.id) }
             }
@@ -341,70 +466,149 @@ private fun BudgetLists(
 }
 
 @Composable
-fun BudgetScreen(viewModel: BudgetViewModel, modifier: Modifier = Modifier) {
-    val state by viewModel.uiState.collectAsState()
+private fun BudgetHistoryContent(
+    state: BudgetUiState,
+    snapshot: BudgetSnapshot,
+    viewModel: BudgetViewModel,
+    capGate: CapGateState,
+    access: com.ezfinance.app.domain.tier.EffectiveAccess,
+    onOpenBudgets: () -> Unit,
+) {
     val spacing = LocalAppSpacing.current
-    val prefs = LocalFormatPreferences.current
-    val access = LocalEffectiveAccess.current
-    val capGate = rememberCapGateState()
-
-    LaunchedEffect(Unit) { viewModel.load() }
-    LaunchedEffect(prefs.defaultCurrency) { viewModel.setDefaultCurrency(prefs.defaultCurrency) }
-
-    Box(modifier.fillMaxSize()) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .padding(horizontal = spacing.pageMargin, vertical = 10.dp),
+    val listState = rememberLazyListState()
+    RegisterScrollChrome(listState)
+    val readOnlyIds = remember(snapshot.history, access) {
+        readOnlyCapIds(
+            access,
+            CapKind.BUDGETS,
+            snapshot.history.map { it.budget }.sortedBy { it.createdAt }.map { it.id },
+        )
+    }
+    val historyGroups = remember(snapshot.history, snapshot.logs) {
+        budgetHistoryGroups(snapshot.history, snapshot.logs)
+    }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        state = listState,
+        contentPadding = PaddingValues(start = spacing.pageMargin, end = spacing.pageMargin, top = 10.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        when {
-            state.isLoading -> EZSkeleton(rows = 5)
-            state.error != null -> EZErrorState(message = state.error!!, onRetry = viewModel::load)
-            state.snapshot == null -> EZErrorState(
-                message = "Your budgets could not be loaded.",
-                onRetry = viewModel::load,
-            )
-            else -> {
-                val snapshot = state.snapshot!!
-                KpiBand(budgetKpis(snapshot))
-                AppleSegmentedControl(
-                    options = BudgetTab.entries,
-                    selected = BudgetTab.entries.firstOrNull { it.key == state.tab } ?: BudgetTab.ACTIVE,
-                    onSelect = { viewModel.selectTab(it.key) },
-                    label = { tab ->
-                        when (tab) {
-                            BudgetTab.ACTIVE -> "Active (${snapshot.active.size})"
-                            BudgetTab.HISTORY -> "History (${snapshot.history.size})"
-                        }
+        item(key = "history_hero") {
+            BudgetHistoryHeroBand(snapshot)
+        }
+        if (snapshot.history.isEmpty()) {
+            item(key = "history_empty") {
+                EZEmptyState(
+                    icon = ClockIcon,
+                    title = "No finished budgets yet",
+                    subtitle = "Rolled-over and archived budgets appear here so you can review past periods.",
+                    primaryActionLabel = "View active budgets",
+                    onPrimaryAction = onOpenBudgets,
+                    secondaryActionLabel = "Create a budget",
+                    onSecondaryAction = {
+                        capGate.requestCreate(CapKind.BUDGETS, snapshot.active.size, access, viewModel::openCreate)
                     },
+                    testTag = "budget_history_empty_state",
                 )
-                EZPillRow(
-                    options = listOf("all", BudgetScope.OVERALL.key, BudgetScope.CATEGORY.key, BudgetScope.WALLET.key),
-                    selected = state.scopeFilter,
-                    onSelect = viewModel::selectScopeFilter,
-                    label = { filter ->
-                        when (filter) {
-                            BudgetScope.OVERALL.key -> "Overall"
-                            BudgetScope.CATEGORY.key -> "Category"
-                            BudgetScope.WALLET.key -> "Wallet"
-                            else -> "All"
-                        }
-                    },
-                )
-                BudgetLists(state, snapshot, viewModel, Modifier.fillMaxSize().weight(1f))
+            }
+        } else {
+            historyGroups.forEach { group ->
+                item(key = "history_group_${group.status.name}") {
+                    AppleSectionHeader(title = group.status.label)
+                }
+                items(group.items, key = { it.budget.id }) { entry ->
+                    BudgetRow(
+                        entry,
+                        state.categories,
+                        state.wallets,
+                        state.groups,
+                        isReadOnly = entry.budget.id in readOnlyIds,
+                    ) { viewModel.openView(entry.budget.id) }
+                }
             }
         }
     }
-    if (!state.isLoading && state.error == null && state.snapshot != null) {
-        HubPillFab(
-            label = "New budget",
-            onClick = {
-                capGate.requestCreate(CapKind.BUDGETS, state.snapshot?.active?.size ?: 0, access, viewModel::openCreate)
-            },
-            testTag = "budget_pill_fab",
-        )
+}
+
+@Composable
+fun BudgetScreen(
+    viewModel: BudgetViewModel,
+    modifier: Modifier = Modifier,
+    history: Boolean = false,
+) {
+    val state by viewModel.uiState.collectAsState()
+    val prefs = LocalFormatPreferences.current
+    val access = LocalEffectiveAccess.current
+    val capGate = rememberCapGateState()
+    val chrome = LocalPlanChrome.current
+    val page = if (history) PlanPage.BUDGET_HISTORY else PlanPage.BUDGETS
+    val pageTitle = if (history) "History" else "Budgets"
+    val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
+
+    LaunchedEffect(Unit) { viewModel.load() }
+    LaunchedEffect(prefs.defaultCurrency) { viewModel.setDefaultCurrency(prefs.defaultCurrency) }
+    LaunchedEffect(state.feedbackMessage) {
+        val message = state.feedbackMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(message)
+        viewModel.clearFeedback()
     }
+
+    Box(modifier.fillMaxSize()) {
+        when {
+            state.isLoading || (state.snapshot == null && state.error == null) -> PlanSubpageSkeleton(page)
+            state.error != null -> PlanSubpageError(pageTitle, viewModel::load)
+            state.snapshot == null -> PlanSubpageError(pageTitle, viewModel::load)
+            else -> {
+                val snapshot = state.snapshot!!
+                val openHistory: () -> Unit = {
+                    chrome?.openHistory() ?: viewModel.selectTab(BudgetTab.HISTORY.key)
+                }
+                val openBudgets: () -> Unit = {
+                    chrome?.openPage(PlanPage.BUDGETS) ?: viewModel.selectTab(BudgetTab.ACTIVE.key)
+                }
+                if (history) {
+                    BudgetHistoryContent(
+                        state = state,
+                        snapshot = snapshot,
+                        viewModel = viewModel,
+                        capGate = capGate,
+                        access = access,
+                        onOpenBudgets = openBudgets,
+                    )
+                } else {
+                    ActiveBudgetsContent(
+                        state = state,
+                        snapshot = snapshot,
+                        viewModel = viewModel,
+                        capGate = capGate,
+                        access = access,
+                        onOpenHistory = openHistory,
+                        onOpenBudgets = openBudgets,
+                    )
+                }
+            }
+        }
+        val snapshot = state.snapshot
+        val showFab = !state.isLoading && snapshot != null && state.error == null && !history &&
+            snapshot.active.isNotEmpty() &&
+            snapshot.active.any { state.scopeFilter == "all" || budgetScopeOf(it).key == state.scopeFilter }
+        if (showFab) {
+            HubPillFab(
+                label = "New budget",
+                onClick = {
+                    capGate.requestCreate(CapKind.BUDGETS, state.snapshot?.active?.size ?: 0, access, viewModel::openCreate)
+                },
+                testTag = "budget_pill_fab",
+                bottomOffset = 44.dp,
+                applyNavigationBarInset = true,
+            )
+        }
+        androidx.compose.material3.SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 102.dp),
+        )
     }
 
     CapGateDialogHost(state = capGate, access = access)

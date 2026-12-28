@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -57,6 +58,7 @@ import com.ezfinance.app.data.repository.isDirectGroup
 import com.ezfinance.app.data.sync.LocalSyncStore
 import com.ezfinance.app.data.sync.NostrRelayPool
 import com.ezfinance.app.domain.CurrencySpec
+import com.ezfinance.app.platform.PlatformRuntime
 import com.ezfinance.app.ui.common.AppleGroupedCard
 import com.ezfinance.app.ui.common.AppleHairlineDivider
 import com.ezfinance.app.ui.common.AppleTnumStyle
@@ -205,6 +207,7 @@ fun SharedHubOverview(
     onJoinGroup: () -> Unit,
     onRemind: (personName: String, groupName: String, formattedAmount: String) -> Unit,
     onSettleItem: (SettleCardItem, List<SettleCardItem>) -> Unit = { _, _ -> },
+    unreadUpdatesCount: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val spacing = LocalAppSpacing.current
@@ -222,6 +225,7 @@ fun SharedHubOverview(
     var recurringBills by remember { mutableStateOf<List<com.ezfinance.app.data.model.RecurringBillRow>>(emptyList()) }
     var activeNudges by remember { mutableStateOf<List<com.ezfinance.app.data.model.SharedNudgeRow>>(emptyList()) }
     var hasSavedFriend by remember { mutableStateOf(false) }
+    var savedFriendCount by remember { mutableStateOf(0) }
     var isLoaded by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var localRetry by remember { mutableStateOf(0) }
@@ -244,9 +248,11 @@ fun SharedHubOverview(
             recurringBills = v8.listRecurringBills(null)
             activeNudges = v8.listNudges().filter { it.status == "active" }
         }
-        hasSavedFriend = runCatching {
-            com.ezfinance.app.data.repository.ContactsRepository().load().getOrNull()?.contacts?.isNotEmpty() == true
-        }.getOrDefault(false)
+        val contactRows = runCatching {
+            com.ezfinance.app.data.repository.ContactsRepository().load().getOrNull()?.contacts
+        }.getOrNull().orEmpty()
+        hasSavedFriend = contactRows.isNotEmpty()
+        savedFriendCount = contactRows.size
         isLoaded = true
     }
 
@@ -336,7 +342,7 @@ fun SharedHubOverview(
                 onPlanTrip = { onNewGroup("🏖️", "Trip") },
                 onShareFlat = { onNewGroup("🏠", "Home") },
                 onSomethingElse = { onNewGroup("✨", "Other") },
-                onJoinWithCode = onJoinGroup,
+                onJoinWithCode = if (PlatformRuntime.isOnlineAvailable()) onJoinGroup else null,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -596,12 +602,25 @@ fun SharedHubOverview(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        Modifier
+                            .applePressClickable { onOpenTab(SharedTab.GROUPS) }
+                            .testTag("shared_hero_groups")
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         AvatarStackRow(names = allMemberNames, ringColor = scheme.surface)
                         Text(
                             text = "Across ${visibleGroups.size} ${if (visibleGroups.size == 1) "group" else "groups"}",
                             style = MaterialTheme.typography.bodySmall,
                             color = scheme.onSurface.copy(alpha = 0.8f),
+                        )
+                        Icon(
+                            SharedIcons.ChevronRight,
+                            contentDescription = null,
+                            tint = scheme.onSurface.copy(alpha = 0.8f),
+                            modifier = Modifier.size(14.dp),
                         )
                     }
                     Row(
@@ -652,12 +671,13 @@ fun SharedHubOverview(
                     onClick = onAddFriend,
                 )
                 QuickActionCircle(
-                    icon = SharedIcons.Link,
-                    label = "Join group",
+                    icon = SharedIcons.Bell,
+                    label = "Updates",
                     tint = colors.accent,
                     containerColor = colors.accentSoft,
-                    testTag = "shared_qa_join_group",
-                    onClick = onJoinGroup,
+                    testTag = "shared_qa_updates",
+                    badgeCount = unreadUpdatesCount,
+                    onClick = { onOpenTab(SharedTab.ACTIVITY) },
                 )
             }
         }
@@ -1044,6 +1064,45 @@ fun SharedHubOverview(
             }
         }
 
+        // 6b. Shared hub links (Groups / People / Analytics / Updates sub-pages)
+        item(key = "shared_hub") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Shared hub", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                AppleGroupedCard {
+                    Column {
+                        SharedHubLinkRow(
+                            icon = SharedIcons.Users,
+                            title = "People",
+                            subtitle = if (savedFriendCount > 0) {
+                                "$savedFriendCount friend${if (savedFriendCount == 1) "" else "s"} · 1-on-1 balances"
+                            } else {
+                                "1-on-1 balances & shared groups"
+                            },
+                            testTag = "shared_hub_people",
+                            onClick = { onOpenTab(SharedTab.CONTACTS) },
+                        )
+                        AppleHairlineDivider()
+                        SharedHubLinkRow(
+                            icon = SharedIcons.BarChart,
+                            title = "Analytics",
+                            subtitle = "Spending, categories & trends",
+                            testTag = "shared_hub_analytics",
+                            onClick = { onOpenTab(SharedTab.ANALYTICS) },
+                        )
+                        AppleHairlineDivider()
+                        SharedHubLinkRow(
+                            icon = SharedIcons.Bell,
+                            title = "Updates",
+                            subtitle = if (unreadUpdatesCount > 0) "$unreadUpdatesCount new · group activity" else "Group activity",
+                            badgeText = if (unreadUpdatesCount > 0) "$unreadUpdatesCount new" else null,
+                            testTag = "shared_hub_updates",
+                            onClick = { onOpenTab(SharedTab.ACTIVITY) },
+                        )
+                    }
+                }
+            }
+        }
+
         // 7. This month summary card (per-currency without mixing, real payer coverage)
         item(key = "this_month") {
             val locale = LocalLocale.current.platformLocale
@@ -1348,6 +1407,61 @@ private fun SettleUpCard(
 }
 
 @Composable
+private fun SharedHubLinkRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    testTag: String,
+    onClick: () -> Unit,
+    badgeText: String? = null,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val colors = LocalAppColors.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .applePressClickable(onClick = onClick)
+            .testTag(testTag)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(colors.accentSoft),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(19.dp))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (badgeText != null) {
+            Text(
+                badgeText,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = colors.accentStrong,
+                modifier = Modifier
+                    .clip(Capsule())
+                    .background(colors.accentSoft)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
+        Icon(SharedIcons.ChevronRight, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+    }
+}
+
+@Composable
 private fun ChecklistRow(label: String, done: Boolean, onClick: () -> Unit) {
     val colors = LocalAppColors.current
     val scheme = MaterialTheme.colorScheme
@@ -1396,7 +1510,7 @@ private fun StartYourFirstSplitView(
     onPlanTrip: () -> Unit,
     onShareFlat: () -> Unit,
     onSomethingElse: () -> Unit,
-    onJoinWithCode: () -> Unit,
+    onJoinWithCode: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val spacing = LocalAppSpacing.current
@@ -1463,26 +1577,28 @@ private fun StartYourFirstSplitView(
             }
         }
 
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .applePressClickable(onClick = onJoinWithCode)
-                .testTag("start_have_invite_link")
-                .clip(RoundedCornerShape(16.dp))
-                .background(scheme.surface)
-                .border(0.75.dp, scheme.outlineVariant, RoundedCornerShape(16.dp))
-                .padding(vertical = 15.dp, horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            Icon(SharedIcons.Link, contentDescription = null, tint = colors.success, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(
-                "I have an invite link or code",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.success,
-            )
+        onJoinWithCode?.let { join ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .applePressClickable(onClick = join)
+                    .testTag("start_have_invite_link")
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(scheme.surface)
+                    .border(0.75.dp, scheme.outlineVariant, RoundedCornerShape(16.dp))
+                    .padding(vertical = 15.dp, horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(SharedIcons.Link, contentDescription = null, tint = colors.success, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "I have an invite link or code",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.success,
+                )
+            }
         }
     }
 }

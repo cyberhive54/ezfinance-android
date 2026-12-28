@@ -674,7 +674,7 @@ fun SharedPeopleTab(
         Row(
             Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = spacing.pageMargin, bottom = 98.dp)
+                .padding(end = spacing.pageMargin, bottom = 18.dp)
                 .shadow(elevation = 8.dp, shape = Capsule(), clip = false)
                 .applePressClickable(pressedScale = 0.94f, onClick = onAddFriend)
                 .testTag("people_fab_add_friend")

@@ -45,8 +45,6 @@ class LocalProfileDataSource : ProfileDataSource {
 class ProfileRepository(
     private val source: ProfileDataSource =
         PlatformRuntime.backendOrNull()?.cloud?.profileDataSource() ?: LocalProfileDataSource(),
-    /** Server-signed Cloudinary upload (module "profile"); null = not configured. */
-    private val photoUploader: (suspend (bytes: ByteArray, mime: String) -> Result<String>)? = null,
     private val userIdProvider: () -> String = {
         if (OfflineRuntime.isInitialized) OfflineRuntime.activeUserId()
         else error("Sign in to edit your profile")
@@ -123,42 +121,6 @@ class ProfileRepository(
                 timezone = current.timezone,
                 locale = current.locale,
                 avatarUrl = current.avatarUrl,
-                updatedAt = nowProvider(),
-            ),
-        )
-    }
-
-    /** Clears the avatar, keeping name/timezone/locale from the stored row. */
-    suspend fun removePhoto(): Result<ProfileRow> = runCatching {
-        val userId = userIdProvider()
-        val current = fetchOrFallback(userId)
-        persist(
-            userId,
-            current,
-            ProfileUpdate(
-                fullName = current.fullName,
-                timezone = current.timezone,
-                locale = current.locale,
-                avatarUrl = null,
-                updatedAt = nowProvider(),
-            ),
-        )
-    }
-
-    suspend fun uploadPhoto(bytes: ByteArray, mime: String): Result<ProfileRow> = runCatching {
-        val url = photoUploader?.invoke(bytes, mime)?.getOrThrow()
-            ?: PlatformRuntime.backendOrNull()?.cloud?.uploadProfilePhoto(bytes, mime)?.getOrThrow()
-            ?: error("Photo upload is not configured on this device yet.")
-        val userId = userIdProvider()
-        val current = fetchOrFallback(userId)
-        persist(
-            userId,
-            current,
-            ProfileUpdate(
-                fullName = current.fullName,
-                timezone = current.timezone,
-                locale = current.locale,
-                avatarUrl = url,
                 updatedAt = nowProvider(),
             ),
         )

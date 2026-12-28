@@ -122,6 +122,26 @@ object SharedIcons {
         }.build()
     }
 
+    val InboxLetter: ImageVector by lazy {
+        ImageVector.Builder("SharedInboxLetter", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(4f, 5.5f)
+                lineTo(20f, 5.5f)
+                lineTo(20f, 18.5f)
+                lineTo(4f, 18.5f)
+                close()
+                moveTo(4.5f, 6.8f)
+                lineTo(12f, 12.8f)
+                lineTo(19.5f, 6.8f)
+            }
+        }.build()
+    }
+
     val BarChart: ImageVector by lazy {
         ImageVector.Builder("SharedBarChart", 24.dp, 24.dp, 24f, 24f).apply {
             path(

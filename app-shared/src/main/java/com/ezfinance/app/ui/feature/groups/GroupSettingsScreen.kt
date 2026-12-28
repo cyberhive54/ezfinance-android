@@ -176,7 +176,6 @@ fun GroupSettingsScreen(
 
     // Archive / Restore dialogs
     var showArchiveConfirm by remember { mutableStateOf(false) }
-    var showRestoreChoice by remember { mutableStateOf(false) }
 
     suspend fun reloadAll() {
         SharedHubV8Repository.getGroupBudget(summary.id)?.let { b ->
@@ -807,14 +806,14 @@ fun GroupSettingsScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(if (summary.archived) "Restore group" else "Archive group", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text(
-                            if (summary.archived) "This group is read-only, paused from syncing, and excluded from People balances."
-                            else "Archiving makes the group read-only, pauses syncing, hides it from active lists, and excludes it from People balances.",
+                            if (summary.archived) "This group is read-only and excluded from People balances."
+                            else "Archiving makes the group read-only, hides it from active lists, and excludes it from People balances.",
                             style = MaterialTheme.typography.bodySmall,
                             color = scheme.onSurfaceVariant,
                         )
                         AppleSecondaryButton(
                             text = if (summary.archived) "Restore group" else "Archive group",
-                            onClick = { if (summary.archived) showRestoreChoice = true else showArchiveConfirm = true },
+                            onClick = { if (summary.archived) { scope.launch { GroupsRepository().updateGroup(groupId = summary.id, name = summary.name, icon = summary.icon, color = summary.color, simplifyDebts = summary.simplifyDebts, archived = false, activityMessage = "Restored group ${summary.name}").onSuccess { onChanged() } } } else showArchiveConfirm = true },
                             modifier = Modifier.fillMaxWidth().testTag("settings_archive_button"),
                         )
                     }
@@ -829,7 +828,7 @@ fun GroupSettingsScreen(
         AlertDialog(
             onDismissRequest = { showArchiveConfirm = false },
             title = { Text("Archive \"${summary.name}\"?", fontWeight = FontWeight.Bold) },
-            text = { Text("It becomes read-only, pauses syncing, hides from active lists, and won't count in People balances.") },
+            text = { Text("It becomes read-only, hides from active lists, and won't count in People balances.") },
             confirmButton = {
                 TextButton(onClick = {
                     showArchiveConfirm = false
@@ -843,9 +842,6 @@ fun GroupSettingsScreen(
                             archived = true,
                             activityMessage = "Archived group ${summary.name}",
                         ).onSuccess {
-                            LocalSyncStore.profile(summary.id)?.let { p ->
-                                LocalSyncStore.upsertProfile(p.copy(autoSync = false))
-                            }
                             notifyMajorChange("${summary.name} was archived", NudgeType.GROUP_ENDED)
                             onChanged()
                             onBack()
@@ -854,56 +850,6 @@ fun GroupSettingsScreen(
                 }) { Text("Archive", color = colors.warning, fontWeight = FontWeight.Bold) }
             },
             dismissButton = { TextButton(onClick = { showArchiveConfirm = false }) { Text("Cancel") } },
-        )
-    }
-
-    if (showRestoreChoice) {
-        AlertDialog(
-            onDismissRequest = { showRestoreChoice = false },
-            title = { Text("Restore \"${summary.name}\"", fontWeight = FontWeight.Bold) },
-            text = { Text("Do you want to resume online sync or keep this group local-only?") },
-            confirmButton = {
-                TextButton(onClick = {
-                    showRestoreChoice = false
-                    scope.launch {
-                        GroupsRepository().updateGroup(
-                            groupId = summary.id,
-                            name = summary.name,
-                            icon = summary.icon,
-                            color = summary.color,
-                            simplifyDebts = summary.simplifyDebts,
-                            archived = false,
-                            activityMessage = "Restored group with sync resumed",
-                        ).onSuccess {
-                            LocalSyncStore.profile(summary.id)?.let { p ->
-                                LocalSyncStore.upsertProfile(p.copy(autoSync = true))
-                            }
-                            onChanged()
-                        }
-                    }
-                }) { Text("Resume sync", color = colors.success, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    showRestoreChoice = false
-                    scope.launch {
-                        GroupsRepository().updateGroup(
-                            groupId = summary.id,
-                            name = summary.name,
-                            icon = summary.icon,
-                            color = summary.color,
-                            simplifyDebts = summary.simplifyDebts,
-                            archived = false,
-                            activityMessage = "Restored group as local-only",
-                        ).onSuccess {
-                            LocalSyncStore.profile(summary.id)?.let { p ->
-                                LocalSyncStore.upsertProfile(p.copy(autoSync = false))
-                            }
-                            onChanged()
-                        }
-                    }
-                }) { Text("Keep local-only") }
-            },
         )
     }
 

@@ -9,9 +9,9 @@ class SettingsSearchIndexTest {
 
     @Test
     fun `section title matches itself`() {
-        val results = searchSettings("exchange")
-        assertEquals(Routes.SETTINGS_EXCHANGE, results.first().route)
-        assertEquals("Exchange rates", results.first().sectionTitle)
+        val results = searchSettings("appearance")
+        assertEquals(Routes.SETTINGS_APPEARANCE, results.first().route)
+        assertEquals("Appearance", results.first().sectionTitle)
         assertEquals(null, results.first().itemLabel)
     }
 
@@ -37,8 +37,10 @@ class SettingsSearchIndexTest {
         assertTrue(searchSettings("backup").any { it.route == Routes.SETTINGS_EXPORT_BACKUP })
         assertTrue(searchSettings("edge line").any { it.route == Routes.SETTINGS_MUNIM })
         assertTrue(searchSettings("re-run").any { it.route == Routes.SETTINGS_SETUP })
-        assertTrue(searchSettings("local data").any { it.route == Routes.SETTINGS_SECURITY })
+        assertTrue(searchSettings("local data").none { it.route == Routes.SETTINGS_SECURITY })
+        assertTrue(searchSettings("exchange").isEmpty())
         assertTrue(searchSettings("account").none { it.sectionTitle == "Account & Sign in" })
+        assertTrue(searchSettings("app updates").any { it.route == Routes.SETTINGS_ABOUT })
         assertTrue(searchSettings("ml kit").isEmpty())
     }
 

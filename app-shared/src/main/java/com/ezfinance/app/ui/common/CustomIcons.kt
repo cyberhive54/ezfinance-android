@@ -507,6 +507,28 @@ val ReceiptIcon: ImageVector by lazy {
     }.build()
 }
 
+/** Credit card icon (compact rounded card with magnetic stripe). */
+val CreditCardIcon: ImageVector by lazy {
+    ImageVector.Builder(name = "CreditCard", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
+        path(fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
+            moveTo(4f, 6f)
+            lineTo(20f, 6f)
+            curveTo(21.1f, 6f, 22f, 6.9f, 22f, 8f)
+            lineTo(22f, 16f)
+            curveTo(22f, 17.1f, 21.1f, 18f, 20f, 18f)
+            lineTo(4f, 18f)
+            curveTo(2.9f, 18f, 2f, 17.1f, 2f, 16f)
+            lineTo(2f, 8f)
+            curveTo(2f, 6.9f, 2.9f, 6f, 4f, 6f)
+            close()
+            moveTo(2.5f, 10.5f)
+            lineTo(21.5f, 10.5f)
+            moveTo(6.5f, 14.5f)
+            lineTo(10.5f, 14.5f)
+        }
+    }.build()
+}
+
 /** Pencil edit icon. */
 val EditIcon: ImageVector by lazy {
     ImageVector.Builder(name = "Edit", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {

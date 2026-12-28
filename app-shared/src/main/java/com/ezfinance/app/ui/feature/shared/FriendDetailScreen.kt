@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -112,6 +113,7 @@ fun FriendDetailScreen(
     onOpenPaymentDetail: (groupId: String, settlementId: String) -> Unit = { _, _ -> },
     onOpenJoinGroup: () -> Unit = {},
     onOpenOtherFriend: (contactKey: String) -> Unit = {},
+    onSwitchFriend: (contactKey: String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -142,11 +144,14 @@ fun FriendDetailScreen(
     var showEditContactSheet by remember { mutableStateOf(false) }
     var showConnectSheet by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
+    var showFriendSwitcher by remember { mutableStateOf(false) }
+    var allContacts by remember { mutableStateOf<List<ContactSummary>>(emptyList()) }
     var showSyncSheet by remember { mutableStateOf(false) }
     var syncSheetGroupId by remember { mutableStateOf<String?>(null) }
 
     suspend fun reload() {
         val loadedContacts = ContactsRepository().load().getOrNull()?.contacts.orEmpty()
+        allContacts = loadedContacts
         // Archived groups are ALWAYS hidden on the Friend page.
         val loadedGroups = GroupsRepository().load().getOrDefault(emptyList()).filterNot { it.archived }
         activeGroups = loadedGroups
@@ -342,15 +347,70 @@ fun FriendDetailScreen(
             IconButton(onClick = onBack, modifier = Modifier.testTag("friend_detail_back_button")) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = scheme.onSurface)
             }
-            Text(
-                resolvedName,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = scheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
+            Box(Modifier.weight(1f)) {
+                Row(
+                    Modifier
+                        .widthIn(max = 220.dp)
+                        .clip(Capsule())
+                        .background(scheme.surface)
+                        .border(0.75.dp, scheme.outlineVariant.copy(alpha = 0.85f), Capsule())
+                        .applePressClickable(pressedScale = 0.97f) { showFriendSwitcher = true }
+                        .testTag("friend_detail_title_selector")
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        resolvedName,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = scheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Icon(
+                        imageVector = SharedIcons.ChevronDown,
+                        contentDescription = "Switch friend",
+                        tint = scheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                DropdownMenu(
+                    expanded = showFriendSwitcher,
+                    onDismissRequest = { showFriendSwitcher = false },
+                ) {
+                    allContacts.forEach { cs ->
+                        val key = "c-${cs.contact.id}"
+                        val selected = key == contactKey || cs.contact.name.equals(resolvedName, ignoreCase = true)
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    cs.contact.name,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            leadingIcon = if (selected) {
+                                {
+                                    Icon(
+                                        imageVector = SharedIcons.Check,
+                                        contentDescription = "Selected",
+                                        tint = colors.success,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            } else null,
+                            onClick = {
+                                showFriendSwitcher = false
+                                if (!selected) onSwitchFriend(key)
+                            },
+                            modifier = Modifier.testTag("friend_switch_${cs.contact.id}"),
+                        )
+                    }
+                }
+            }
             if (isDirectLive) {
                 SyncStatusBadge(
                     status = if (syncStatus is GroupSyncStatus.OfflineOnly) GroupSyncStatus.Connecting else syncStatus,

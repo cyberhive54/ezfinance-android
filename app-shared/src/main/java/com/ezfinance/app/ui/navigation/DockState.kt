@@ -59,17 +59,6 @@ fun dockVisualSlotIndex(hubIndex: Int): Int =
 
 data class HubPage(val label: String, val route: String)
 
-/** Plan hub tabs (formerly separate sidebar routes). Order = selector pill order. */
-enum class PlanTab(val key: String, val label: String, val route: String) {
-    BUDGET("budget", "Budgets", Routes.BUDGET),
-    GOALS("goals", "Goals", Routes.GOALS),
-    BILLS("bills", "Bills", Routes.BILLS),
-    SUBSCRIPTIONS("subscriptions", "Subscriptions", Routes.SUBSCRIPTIONS),
-}
-
-fun planTabForRoute(route: String): PlanTab? =
-    PlanTab.entries.firstOrNull { it.route == route }
-
 /**
  * Unified 5-destination dock graph (v3):
  * Pure helpers, no Compose dependency — JVM-testable.
@@ -103,7 +92,8 @@ object DockGraph {
         Hubs.PLAN to listOf(
             HubPage("Plan", Routes.PLAN),
             HubPage("Budgets", Routes.BUDGET),
-            HubPage("Goals & Savings", Routes.GOALS),
+            HubPage("Goals", Routes.GOALS),
+            HubPage("Savings", Routes.SAVINGS),
             HubPage("Bills", Routes.BILLS),
             HubPage("Subscriptions", Routes.SUBSCRIPTIONS),
         ),

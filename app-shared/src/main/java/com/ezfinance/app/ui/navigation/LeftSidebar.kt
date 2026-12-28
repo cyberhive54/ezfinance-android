@@ -596,7 +596,7 @@ fun LeftSidebar(
                             if (avatarBitmap != null) {
                                 Image(
                                     bitmap = avatarBitmap!!.asImageBitmap(),
-                                    contentDescription = "Profile photo",
+                                    contentDescription = "Profile avatar",
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize(),
                                 )

@@ -1191,10 +1191,10 @@ internal fun WalletPickerSheet(
                     }
                     items(filtered, key = { it.id }) { wallet ->
                         val isSelected = wallet.id == selectedId
-                        val icon = if (wallet.type.equals("checking", true)) BankIcon else WalletIcon
+                        val icon = com.ezfinance.app.ui.feature.accounts.walletTypeIcon(wallet.type)
                         AppleListRow(
                             title = wallet.name,
-                            subtitle = "${wallet.type.replaceFirstChar { c -> c.uppercase() }} · ${wallet.currency}" +
+                            subtitle = "${com.ezfinance.app.ui.feature.accounts.walletTypeLabel(wallet.type)} · ${wallet.currency}" +
                                 if (!wallet.isActive) " · Archived" else "",
                             leading = {
                                 AppleIconBadge(

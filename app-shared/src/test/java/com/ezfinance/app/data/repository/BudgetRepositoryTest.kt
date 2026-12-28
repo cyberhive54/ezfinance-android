@@ -9,6 +9,8 @@ import com.ezfinance.app.data.model.BudgetRow
 import com.ezfinance.app.data.model.BudgetUpdate
 import com.ezfinance.app.data.model.TransactionRow
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -30,6 +32,7 @@ private fun budget(
     recurring: Boolean = false,
     isActive: Boolean = true,
     deletedAt: String? = null,
+    notes: String? = null,
 ) = BudgetRow(
     id = id,
     userId = "user-1",
@@ -44,6 +47,7 @@ private fun budget(
     recurring = recurring,
     isActive = isActive,
     deletedAt = deletedAt,
+    notes = notes,
 )
 
 private fun entry(
@@ -232,11 +236,11 @@ class BudgetRepositoryTest {
     @Test
     fun `validation rejects weak amounts missing currencies and broken custom ranges`() {
         assertNull(validateBudgetInput(BudgetInput("Groceries", 100.0, "USD", "monthly", null, null)))
-        assertTrue(validateBudgetInput(BudgetInput(" ", 100.0, "USD", "monthly", null, null))!!.contains("Name"))
-        assertTrue(validateBudgetInput(BudgetInput("G", 0.0, "USD", "monthly", null, null))!!.contains("greater"))
-        assertTrue(validateBudgetInput(BudgetInput("G", 1.0, "", "monthly", null, null))!!.contains("currency"))
-        assertTrue(validateBudgetInput(BudgetInput("G", 1.0, "USD", "custom", null, "2026-11-30"))!!.contains("dates"))
-        assertTrue(validateBudgetInput(BudgetInput("G", 1.0, "USD", "custom", "2026-11-30", "2026-11-01"))!!.contains("after"))
+        assertEquals("Give your budget a name.", validateBudgetInput(BudgetInput(" ", 100.0, "USD", "monthly", null, null)))
+        assertEquals("Amount must be greater than zero.", validateBudgetInput(BudgetInput("G", 0.0, "USD", "monthly", null, null)))
+        assertEquals("Choose a currency", validateBudgetInput(BudgetInput("G", 1.0, "", "monthly", null, null)))
+        assertEquals("Choose both start and end dates.", validateBudgetInput(BudgetInput("G", 1.0, "USD", "custom", null, "2026-11-30")))
+        assertEquals("End date must be after start date.", validateBudgetInput(BudgetInput("G", 1.0, "USD", "custom", "2026-11-30", "2026-11-01")))
     }
 
     @Test
@@ -277,6 +281,70 @@ class BudgetRepositoryTest {
         assertEquals(NOW, source.listBudgets("user-1").first().deletedAt)
         assertFalse(source.listBudgets("user-1").first().isActive)
         assertEquals(listOf("deleted"), source.logs.map { it.action })
+    }
+
+    @Test
+    fun `scope markers round-trip and preserve legacy wallet markers and user notes`() {
+        val personal = withBudgetScopeMarkers(notes = "weekly shop", personal = true)
+        assertTrue(personal!!.contains("[scope:personal]"))
+        assertEquals("weekly shop", stripBudgetScopeMarkers(personal))
+        assertTrue(isPersonalBudgetNotes(personal))
+
+        val group = withBudgetScopeMarkers(notes = "trip food", groupId = "grp-goa", groupName = "Goa Trip")
+        assertTrue(group!!.contains("[group:grp-goa|Goa Trip]"))
+        assertEquals("grp-goa", extractBudgetGroupId(group))
+        assertEquals("Goa Trip", extractBudgetGroupName(group))
+        assertEquals("trip food", stripBudgetScopeMarkers(group))
+
+        val legacy = "[wallet:w-1]\nold note"
+        assertEquals("w-1", extractBudgetWalletId(legacy))
+        assertEquals("old note", stripBudgetScopeMarkers(legacy))
+        assertFalse(isPersonalBudgetNotes(legacy))
+    }
+
+    @Test
+    fun `grouping orders overall personal wallets then named groups alphabetically`() {
+        val items = listOf(
+            budget("g2", notes = "[group:g2|Zeta]").withSpend(),
+            budget("w1", notes = "[wallet:w1]").withSpend(),
+            budget("p1", notes = "[scope:personal]").withSpend(),
+            budget("c1", categoryId = "cat-1").withSpend(),
+            budget("o1").withSpend(),
+            budget("g1", notes = "[group:g1|Alpha]").withSpend(),
+        )
+        val groups = groupBudgets(items, categoryNames = mapOf("cat-1" to "Bills"), groupNames = mapOf("g1" to "Alpha", "g2" to "Zeta"))
+        assertEquals(listOf("overall", "personal", "wallets", "group:g1", "cat-1", "group:g2"), groups.map { it.key })
+        assertEquals(listOf("Overall", "Personal", "Wallets", "Alpha", "Bills", "Zeta"), groups.map { it.label })
+    }
+
+    @Test
+    fun `history groups finished rolled over and archived from logs`() {
+        val finished = budget("f1", isActive = false).withSpend()
+        val rolled = budget("r1", isActive = false).withSpend()
+        val archived = budget("a1", isActive = false).withSpend()
+        val logs = listOf(
+            BudgetLogRow(id = "l1", budgetId = "r1", userId = "user-1", action = "rollover"),
+            BudgetLogRow(id = "l2", budgetId = "a1", userId = "user-1", action = "archived"),
+        )
+        val groups = budgetHistoryGroups(listOf(finished, rolled, archived), logs)
+        assertEquals(listOf(BudgetHistoryStatus.FINISHED, BudgetHistoryStatus.ROLLED_OVER, BudgetHistoryStatus.ARCHIVED), groups.map { it.status })
+        assertEquals("f1", groups[0].items.single().budget.id)
+        assertEquals("r1", groups[1].items.single().budget.id)
+        assertEquals("a1", groups[2].items.single().budget.id)
+    }
+
+    @Test
+    fun `group scoped budget matches shared entries for that group only`() {
+        val shared = entry("s1", 30.0, source = CombinedFinance.SOURCE_SHARED).copy(
+            metadata = JsonObject(mapOf("group_id" to JsonPrimitive("grp-goa"))),
+        )
+        val other = entry("s2", 20.0, source = CombinedFinance.SOURCE_SHARED).copy(
+            metadata = JsonObject(mapOf("group_id" to JsonPrimitive("grp-flat"))),
+        )
+        val personal = entry("p1", 10.0)
+        val groupBudget = budget(notes = "[group:grp-goa|Goa Trip]")
+        val matched = matchingBudgetEntries(groupBudget, listOf(shared, other, personal), TODAY)
+        assertEquals(listOf("s1"), matched.map { it.id })
     }
 
     @Test

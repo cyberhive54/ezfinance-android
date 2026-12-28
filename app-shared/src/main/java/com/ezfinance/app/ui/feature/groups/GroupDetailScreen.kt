@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -397,6 +398,7 @@ fun GroupDetailScreen(
     onOpenClaimName: () -> Unit = {},
     onOpenCsvImport: () -> Unit = {},
     onOpenFriendProfile: (contactId: String) -> Unit = {},
+    onSwitchGroup: (groupId: String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -423,6 +425,8 @@ fun GroupDetailScreen(
     val syncProfile = syncState.profiles[groupId]
     val isOnlineGroup = syncProfile?.isLive == true
     val syncStatus by NostrRelayPool.statusForGroup(groupId).collectAsState()
+    val pendingExpenseIds = remember(syncState.opsByGroup, groupId) { LocalSyncStore.pendingExpenseIds(groupId) }
+    val pendingSettlementIds = remember(syncState.opsByGroup, groupId) { LocalSyncStore.pendingSettlementIds(groupId) }
 
     var tab by remember { mutableStateOf(GroupDetailTab.EXPENSES) }
     var expenseFilterState by remember { mutableStateOf(SharedHubLogic.GroupExpenseFilter()) }
@@ -434,10 +438,14 @@ fun GroupDetailScreen(
     var nudgeTargetMember by remember { mutableStateOf<GroupMemberRow?>(null) }
     var nudgeReloadTick by remember { mutableStateOf(0) }
     var showOverflowMenu by remember { mutableStateOf(false) }
+    var showGroupSwitcher by remember { mutableStateOf(false) }
+    var switchGroups by remember { mutableStateOf<List<GroupSummary>>(emptyList()) }
+    LaunchedEffect(groupId) {
+        switchGroups = GroupsRepository().load().getOrNull().orEmpty()
+    }
     var showAddFromPeople by remember { mutableStateOf(false) }
     var showAddMemberSheet by remember { mutableStateOf(false) }
     var showArchiveConfirm by remember { mutableStateOf(false) }
-    var showRestoreChoice by remember { mutableStateOf(false) }
     var showSyncSheet by remember { mutableStateOf(false) }
     var showExportSheet by remember { mutableStateOf(false) }
     var selectedSettlement by remember { mutableStateOf<SettlementRow?>(null) }
@@ -457,7 +465,6 @@ fun GroupDetailScreen(
                 archived = true,
                 activityMessage = "Auto-archived group at end date",
             ).onSuccess {
-                LocalSyncStore.profile(s.id)?.let { p -> LocalSyncStore.upsertProfile(p.copy(autoSync = false)) }
                 viewModel.load(groupId)
             }
         }
@@ -525,14 +532,81 @@ fun GroupDetailScreen(
                 }
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        text = state.summary?.name ?: "Group",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = scheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Box {
+                        Row(
+                            Modifier
+                                .widthIn(max = 210.dp)
+                                .clip(Capsule())
+                                .background(scheme.surface)
+                                .border(0.75.dp, scheme.outlineVariant.copy(alpha = 0.85f), Capsule())
+                                .applePressClickable(pressedScale = 0.97f) { showGroupSwitcher = true }
+                                .testTag("group_detail_title_selector")
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = state.summary?.name ?: "Group",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = scheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            Icon(
+                                imageVector = SharedIcons.ChevronDown,
+                                contentDescription = "Switch group",
+                                tint = scheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showGroupSwitcher,
+                            onDismissRequest = { showGroupSwitcher = false },
+                        ) {
+                            switchGroups.forEach { g ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Text(g.icon?.takeIf { it.isNotBlank() } ?: "\uD83D\uDC65", fontSize = 16.sp)
+                                            Text(
+                                                g.name,
+                                                fontWeight = if (g.id == groupId) FontWeight.Bold else FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            if (g.archived) {
+                                                Text(
+                                                    "Archived",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = scheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
+                                    },
+                                    leadingIcon = if (g.id == groupId) {
+                                        {
+                                            Icon(
+                                                imageVector = SharedIcons.Check,
+                                                contentDescription = "Selected",
+                                                tint = colors.success,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    } else null,
+                                    onClick = {
+                                        showGroupSwitcher = false
+                                        if (g.id != groupId) onSwitchGroup(g.id)
+                                    },
+                                    modifier = Modifier.testTag("group_switch_${g.id}"),
+                                )
+                            }
+                        }
+                    }
                     val countdown = remember(state.summary?.startDate, state.summary?.endDate) {
                         SharedHubLogic.computeGroupCountdown(state.summary?.startDate, state.summary?.endDate)
                     }
@@ -666,9 +740,9 @@ fun GroupDetailScreen(
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                                         Column(Modifier.weight(1f)) {
                                             Text("Archived · Read-only", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = colors.warning)
-                                            Text("Sync is paused and excluded from People balances.", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                                            Text("Excluded from People balances.", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
                                         }
-                                        TextButton(onClick = { showRestoreChoice = true }) { Text("Restore", fontWeight = FontWeight.Bold) }
+                                        TextButton(onClick = { uiScope.launch { GroupsRepository().updateGroup(groupId = summary.id, name = summary.name, icon = summary.icon, color = summary.color, simplifyDebts = summary.simplifyDebts, archived = false, activityMessage = "Restored group ${summary.name}").onSuccess { viewModel.load(groupId) } } }) { Text("Restore", fontWeight = FontWeight.Bold) }
                                     }
                                 }
                             }
@@ -951,6 +1025,8 @@ fun GroupDetailScreen(
                                     onEditExpense = { exp -> onOpenExpenseDetail(exp.id) },
                                     onTapSettlement = { st -> onOpenPaymentDetail(st.id) },
                                     showInlineFilters = false,
+                                    pendingExpenseIds = pendingExpenseIds,
+                                    pendingSettlementIds = pendingSettlementIds,
                                 )
                             }
                             GroupDetailTab.BALANCES -> balancesTabContent(
@@ -1225,51 +1301,6 @@ fun GroupDetailScreen(
         }
     }
 
-    if (showRestoreChoice && summary != null) {
-        AlertDialog(
-            onDismissRequest = { showRestoreChoice = false },
-            title = { Text("Restore \"${summary.name}\"") },
-            text = { Text("Resume online sync or keep this group local-only?") },
-            confirmButton = {
-                TextButton(onClick = {
-                    showRestoreChoice = false
-                    uiScope.launch {
-                        GroupsRepository().updateGroup(
-                            groupId = summary.id,
-                            name = summary.name,
-                            icon = summary.icon,
-                            color = summary.color,
-                            simplifyDebts = summary.simplifyDebts,
-                            archived = false,
-                            activityMessage = "Restored group with sync resumed",
-                        ).onSuccess {
-                            LocalSyncStore.profile(summary.id)?.let { p -> LocalSyncStore.upsertProfile(p.copy(autoSync = true)) }
-                            viewModel.load(groupId)
-                        }
-                    }
-                }) { Text("Resume sync", color = colors.success, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    showRestoreChoice = false
-                    uiScope.launch {
-                        GroupsRepository().updateGroup(
-                            groupId = summary.id,
-                            name = summary.name,
-                            icon = summary.icon,
-                            color = summary.color,
-                            simplifyDebts = summary.simplifyDebts,
-                            archived = false,
-                            activityMessage = "Restored group as local-only",
-                        ).onSuccess {
-                            LocalSyncStore.profile(summary.id)?.let { p -> LocalSyncStore.upsertProfile(p.copy(autoSync = false)) }
-                            viewModel.load(groupId)
-                        }
-                    }
-                }) { Text("Keep local-only") }
-            },
-        )
-    }
 }
 
 private fun GroupSummary.updatedAtSafe(): String =

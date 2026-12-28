@@ -18,7 +18,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -127,6 +130,8 @@ fun LazyListScope.expensesTabContent(
     onEditExpense: (SplitExpenseRow) -> Unit,
     onTapSettlement: (SettlementRow) -> Unit,
     showInlineFilters: Boolean = true,
+    pendingExpenseIds: Set<String> = emptySet(),
+    pendingSettlementIds: Set<String> = emptySet(),
 ) {
     val categories = summary.expenses.map { inferExpenseCategory(it.title, it.categoryId) }.distinctBy { it.key }
 
@@ -289,14 +294,23 @@ fun LazyListScope.expensesTabContent(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    Box(
-                                        Modifier
-                                            .size(44.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(colors.success.copy(alpha = 0.16f)),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text("💸", fontSize = 20.sp)
+                                    Box(Modifier.size(44.dp)) {
+                                        Box(
+                                            Modifier
+                                                .size(44.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(colors.success.copy(alpha = 0.16f)),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text("💸", fontSize = 20.sp)
+                                        }
+                                        if (st.id in pendingSettlementIds) {
+                                            PendingSyncOverlay(
+                                                Modifier
+                                                    .align(Alignment.BottomEnd)
+                                                    .testTag("pending_sync_settlement_${st.id}"),
+                                            )
+                                        }
                                     }
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(
@@ -356,21 +370,30 @@ fun LazyListScope.expensesTabContent(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    Box(
-                                        Modifier
-                                            .size(44.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(if (useEmoji) scheme.surfaceVariant.copy(alpha = 0.75f) else tileBg),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        if (useEmoji) {
-                                            Text(entry.category.emoji, fontSize = 21.sp)
-                                        } else {
-                                            Text(
-                                                exp.title.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?",
-                                                fontSize = 19.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = tileFg,
+                                    Box(Modifier.size(44.dp)) {
+                                        Box(
+                                            Modifier
+                                                .size(44.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(if (useEmoji) scheme.surfaceVariant.copy(alpha = 0.75f) else tileBg),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            if (useEmoji) {
+                                                Text(entry.category.emoji, fontSize = 21.sp)
+                                            } else {
+                                                Text(
+                                                    exp.title.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?",
+                                                    fontSize = 19.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = tileFg,
+                                                )
+                                            }
+                                        }
+                                        if (exp.id in pendingExpenseIds) {
+                                            PendingSyncOverlay(
+                                                Modifier
+                                                    .align(Alignment.BottomEnd)
+                                                    .testTag("pending_sync_expense_${exp.id}"),
                                             )
                                         }
                                     }
@@ -421,6 +444,26 @@ fun LazyListScope.expensesTabContent(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PendingSyncOverlay(modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        modifier
+            .size(18.dp)
+            .clip(CircleShape)
+            .background(Color(0xFFF6B94E))
+            .border(1.5.dp, scheme.surface, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Refresh,
+            contentDescription = "Waiting to sync",
+            tint = Color(0xFF1D2229),
+            modifier = Modifier.size(11.dp),
+        )
     }
 }
 

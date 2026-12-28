@@ -11,7 +11,12 @@ object Routes {
     const val OVERVIEW = "overview"
     const val TRANSACTIONS = "transactions"
     const val ACCOUNTS = "accounts"
+    const val WALLET_DETAIL = "wallet_detail/{walletId}"
     const val SHARED = "shared"
+    const val SHARED_GROUPS = "shared/groups"
+    const val SHARED_PEOPLE = "shared/people"
+    const val SHARED_ANALYTICS = "shared/analytics"
+    const val SHARED_UPDATES = "shared/updates"
     const val INSIGHTS = "insights"
     const val PLAN = "plan"
     const val GROUPS = "groups"
@@ -25,7 +30,6 @@ object Routes {
     const val SETTINGS_SETUP = "settings/setup"
     const val SETTINGS_SOUND = "settings/sound-haptics"
     const val SETTINGS_DOCK = "settings/dock"
-    const val SETTINGS_CLOUD_SYNC = "settings/cloud-sync"
     const val SETTINGS_ACCOUNT = "settings/account"
     const val SETTINGS_CATEGORIES = "settings/categories"
     const val SETTINGS_PRIORITIES = "settings/priorities"
@@ -51,6 +55,7 @@ object Routes {
 
     const val BUDGET = "budget"
     const val GOALS = "goals"
+    const val SAVINGS = "savings"
     const val REPORTS = "reports"
     const val BILLS = "bills"
     const val SUBSCRIPTIONS = "subscriptions"
@@ -88,7 +93,7 @@ object Routes {
     val all: List<String> = listOf(
         OVERVIEW, ACCOUNTS, PLAN, SHARED, INSIGHTS,
         REPORTS, HISTORY,
-        TRANSACTIONS, BUDGET, GOALS,
+        TRANSACTIONS, BUDGET, GOALS, SAVINGS,
         BILLS, SUBSCRIPTIONS,
         GROUPS,
         INBOX, SETTINGS,
@@ -96,11 +101,16 @@ object Routes {
 
     fun label(route: String): String {
         if (route.startsWith("settings/support/thread/")) return "Support thread"
+        if (route.startsWith("wallet_detail/")) return "Wallet"
         return when (route) {
         OVERVIEW -> "Home"
         TRANSACTIONS -> "Transactions"
         ACCOUNTS -> "Wallets"
         SHARED -> "Splits"
+        SHARED_GROUPS -> "Groups"
+        SHARED_PEOPLE -> "People"
+        SHARED_ANALYTICS -> "Analytics"
+        SHARED_UPDATES -> "Updates"
         INSIGHTS -> "Insights"
         PLAN -> "Plan"
         GROUPS -> "Groups"
@@ -112,7 +122,6 @@ object Routes {
         SETTINGS_SETUP -> "Setup"
         SETTINGS_SOUND -> "Sound & Haptics"
         SETTINGS_DOCK -> "Dock"
-        SETTINGS_CLOUD_SYNC -> "Storage & Cloud Sync"
         SETTINGS_ACCOUNT -> "Account & Sign in"
         SETTINGS_CATEGORIES -> "Categories"
         SETTINGS_PRIORITIES -> "Priorities"
@@ -136,7 +145,8 @@ object Routes {
         SETTINGS_POLICY -> "Privacy Policy"
         SETTINGS_LICENCES -> "Licences"
         BUDGET -> "Budgets"
-        GOALS -> "Goals & Savings"
+        GOALS -> "Goals"
+        SAVINGS -> "Savings"
         REPORTS -> "Reports"
         BILLS -> "Bills"
         SUBSCRIPTIONS -> "Subscriptions"
@@ -156,7 +166,23 @@ fun tabIndex(route: String): Int = Routes.all.indexOf(route).takeIf { it >= 0 } 
 
 fun routeAt(index: Int): String = Routes.all.getOrElse(index) { Routes.OVERVIEW }
 
+fun sharedSubpageRoute(section: String): String = when (section.lowercase()) {
+    "groups" -> Routes.SHARED_GROUPS
+    "people", "contacts" -> Routes.SHARED_PEOPLE
+    "analytics" -> Routes.SHARED_ANALYTICS
+    "updates", "activity" -> Routes.SHARED_UPDATES
+    else -> Routes.SHARED
+}
+
 fun groupDetailRoute(groupId: String): String = "group_detail/$groupId"
+
+fun walletDetailRoute(walletId: String): String {
+    val enc = runCatching { java.net.URLEncoder.encode(walletId, "UTF-8") }.getOrDefault(walletId)
+    return "wallet_detail/$enc"
+}
+
+/** Full-screen wallet detail page with its own top bar and NO floating dock / app header. */
+fun isFullScreenWalletRoute(route: String): Boolean = route.startsWith("wallet_detail/")
 
 fun editGroupRoute(groupId: String): String = "group_edit/$groupId"
 
@@ -230,7 +256,11 @@ fun isFullScreenCaptureRoute(route: String): Boolean =
 
 /** Resolve a nav pattern with arguments to its hub page route (detail -> Shared). */
 fun hubRouteFor(current: String): String =
-    if (isFullScreenSharedRoute(current)) Routes.SHARED else current
+    when {
+        isFullScreenSharedRoute(current) -> Routes.SHARED
+        isFullScreenWalletRoute(current) -> Routes.ACCOUNTS
+        else -> current
+    }
 
 /** Settings root and every sub-screen: no dock, glass-back header. */
 fun isSettingsRoute(route: String): Boolean =
@@ -238,7 +268,11 @@ fun isSettingsRoute(route: String): Boolean =
 
 /** Full-screen Shared sub-pages with their own top bar and NO floating dock / app header. */
 fun isFullScreenSharedRoute(route: String): Boolean =
-    route == Routes.NEW_GROUP ||
+    route == Routes.SHARED_GROUPS ||
+        route == Routes.SHARED_PEOPLE ||
+        route == Routes.SHARED_ANALYTICS ||
+        route == Routes.SHARED_UPDATES ||
+        route == Routes.NEW_GROUP ||
         route.startsWith("group_detail/") ||
         route.startsWith("group_settle/") ||
         route.startsWith("group_invite/") ||
@@ -262,7 +296,8 @@ fun singlePathNavigate(current: String, target: String): String =
                 target == Routes.NOTIFICATIONS ||
                 isSettingsRoute(target) ||
                 isFullScreenSharedRoute(target) ||
-                isFullScreenCaptureRoute(target)
+                isFullScreenCaptureRoute(target) ||
+                isFullScreenWalletRoute(target)
             )
     ) {
         target

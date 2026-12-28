@@ -19,6 +19,8 @@ data class Account(
     /** Raw notes (added for Munim edit_account merges; null when unset). */
     val notes: String? = null,
     val isDefaultCash: Boolean = false,
+    /** When false, the wallet balance is hidden from the hub total balance hero. */
+    val includeInBalance: Boolean = true,
 )
 
 data class AccountsSnapshot(
@@ -57,10 +59,43 @@ data class AccountInput(
     val notes: String? = null,
     val last4: String? = null,
     val requireLast4: Boolean = false,
+    val includeInBalance: Boolean = true,
 )
 
-private val ACCOUNT_TYPES = setOf("checking", "savings", "cash", "credit", "investment", "other")
+/** Canonical wallet groups shown in the UI (prototype: 4 types). */
+val WALLET_GROUP_TYPES = listOf("bank", "credit", "wallet", "other")
+
+/** Maps canonical groups and legacy stored types onto the 4 UI wallet groups. */
+fun walletTypeGroup(type: String): String = when (type.trim().lowercase()) {
+    "bank", "savings", "checking" -> "bank"
+    "credit", "credit_card" -> "credit"
+    "wallet" -> "wallet"
+    else -> "other"
+}
+
+private val ACCOUNT_TYPES = setOf(
+    "bank", "credit", "wallet", "other",
+    "checking", "savings", "cash", "investment", "credit_card",
+)
 private val LAST4_REGEX = Regex("^\\d{4}$")
+
+/** Hidden notes marker that persists the "Include in balance" toggle without a schema change. */
+const val EXCLUDE_FROM_BALANCE_MARKER = "[not-in-total]"
+
+fun isExcludedFromBalance(notes: String?): Boolean =
+    notes.orEmpty().contains(EXCLUDE_FROM_BALANCE_MARKER)
+
+fun applyIncludeInBalanceMarker(notes: String?, includeInBalance: Boolean): String? {
+    val stripped = notes.orEmpty()
+        .replace(EXCLUDE_FROM_BALANCE_MARKER, "")
+        .replace(Regex("\\s{2,}"), " ")
+        .trim(' ', '·', '-', ',')
+    return when {
+        includeInBalance -> stripped.takeIf { it.isNotBlank() }
+        stripped.isBlank() -> EXCLUDE_FROM_BALANCE_MARKER
+        else -> "$stripped · $EXCLUDE_FROM_BALANCE_MARKER"
+    }
+}
 
 fun requiresLast4ForWalletType(type: String): Boolean =
     type.lowercase() in setOf("checking", "savings", "credit", "credit_card")
@@ -117,11 +152,12 @@ fun buildAccountsSnapshot(rows: List<AccountRow>, entries: List<LedgerEntryRow>)
             last4 = Regex("\\d{4,}").find(row.notes.orEmpty())?.value?.takeLast(4),
             notes = row.notes,
             isDefaultCash = row.isDefaultCash,
+            includeInBalance = !isExcludedFromBalance(row.notes),
         )
     }
     return AccountsSnapshot(
         accounts = accounts,
-        totalByCurrency = accounts.filter { it.isActive }.groupBy { it.currency }
+        totalByCurrency = accounts.filter { it.isActive && it.includeInBalance }.groupBy { it.currency }
             .mapValues { (_, list) -> list.fold(0.0) { sum, account -> sum + account.balance } },
     )
 }
@@ -191,11 +227,12 @@ class AccountsRepository(
             activeCount,
             tierGate,
         )
-        val effectiveNotes = if (input.last4 != null) {
+        val withLast4 = if (input.last4 != null) {
             formatNotesWithLast4(input.notes, input.last4, input.type)
         } else {
             input.notes?.takeIf { it.isNotBlank() }
         }
+        val effectiveNotes = applyIncludeInBalanceMarker(withLast4, input.includeInBalance)
         val row = source.createAccount(
             AccountInsert(
                 userId = userId(),
@@ -233,11 +270,12 @@ class AccountsRepository(
             )
         }
         val finalType = if (existing.isDefaultCash) "cash" else input.type
-        val effectiveNotes = if (input.last4 != null) {
+        val withLast4 = if (input.last4 != null) {
             formatNotesWithLast4(input.notes ?: existing.notes, input.last4, finalType)
         } else {
-            input.notes?.takeIf { it.isNotBlank() }
+            (input.notes ?: existing.notes)?.takeIf { it.isNotBlank() }
         }
+        val effectiveNotes = applyIncludeInBalanceMarker(withLast4, input.includeInBalance)
         val row = source.updateAccount(
             userId,
             id,

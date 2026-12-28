@@ -217,7 +217,7 @@ class SubscriptionsRepository(
                 color = input.color?.takeIf { it.isNotBlank() },
                 icon = input.icon?.takeIf { it.isNotBlank() },
             ),
-        )
+        ).also { RepoCache.invalidateAll() }
     }
 
     suspend fun update(id: String, input: SubscriptionInput, statusOverride: String? = null): Result<SubscriptionRow> =
@@ -252,7 +252,7 @@ class SubscriptionsRepository(
                     icon = input.icon?.takeIf { it.isNotBlank() },
                     updatedAt = nowProvider(),
                 ),
-            )
+            ).also { RepoCache.invalidateAll() }
         }
 
     suspend fun setStatus(id: String, status: String): Result<SubscriptionRow> = runCatching {
@@ -279,11 +279,11 @@ class SubscriptionsRepository(
                 icon = existing.icon,
                 updatedAt = nowProvider(),
             ),
-        )
+        ).also { RepoCache.invalidateAll() }
     }
 
     suspend fun delete(id: String): Result<Unit> = runCatching {
-        engine.deleteSubscription(userIdProvider(), id)
+        engine.deleteSubscription(userIdProvider(), id).also { RepoCache.invalidateAll() }
     }
 
     suspend fun logPayment(
@@ -331,6 +331,6 @@ class SubscriptionsRepository(
                 icon = existing.icon,
                 updatedAt = nowProvider(),
             ),
-        )
+        ).also { RepoCache.invalidateAll() }
     }
 }

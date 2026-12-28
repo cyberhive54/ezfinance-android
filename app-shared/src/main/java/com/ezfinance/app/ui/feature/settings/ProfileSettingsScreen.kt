@@ -1,11 +1,7 @@
 package com.ezfinance.app.ui.feature.settings
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,7 +26,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,90 +35,66 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ezfinance.app.data.repository.validCloudinaryUrl
+import com.ezfinance.app.data.avatar.DiceBearAvatars
+import com.ezfinance.app.platform.PlatformRuntime
 import com.ezfinance.app.ui.common.AppleConfirmModal
 import com.ezfinance.app.ui.common.AppleDestructiveButton
 import com.ezfinance.app.ui.common.AppleHeroCard
-import com.ezfinance.app.ui.common.AppleSecondaryButton
 import com.ezfinance.app.ui.common.AppleSectionHeader
 import com.ezfinance.app.ui.common.EZButton
 import com.ezfinance.app.ui.common.EZField
+import com.ezfinance.app.ui.common.EZPillRow
 import com.ezfinance.app.ui.common.FeedbackSound
+import com.ezfinance.app.ui.common.Pressable
 import com.ezfinance.app.ui.common.rememberFeedbackSound
 import com.ezfinance.app.ui.theme.LocalAppColors
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 import java.io.File
-import java.net.URL
 
 /**
- * Profile sub-screen: offline-first display name (synced with onboarding name)
- * and on-device profile photo saved privately via Android Photo Picker (zero storage permission).
+ * Profile sub-screen: offline-first display name (synced with onboarding name) and a
+ * generated DiceBear avatar picker (Thumbs, Lorelei, Notionists, Shape Face — all CC0).
+ * There is no profile photo upload or remote profile image flow.
  */
 @Composable
 fun ProfileSettingsScreen(viewModel: ProfileViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val colors = LocalAppColors.current
     val sound = rememberFeedbackSound()
-    var pickedBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var confirmRemovePhoto by remember { mutableStateOf(false) }
+    var confirmRemoveAvatar by remember { mutableStateOf(false) }
 
     val localPath = state.localAvatarPath
-    val remoteUrl = state.profile?.avatarUrl
-    var storedBitmap by remember(localPath, remoteUrl) { mutableStateOf<Bitmap?>(null) }
-
-    LaunchedEffect(localPath, remoteUrl) {
-        storedBitmap = withContext(Dispatchers.IO) {
-            if (localPath.isNotBlank()) {
-                val file = File(localPath)
-                if (file.exists()) {
-                    runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
-                } else null
-            } else if (!remoteUrl.isNullOrBlank() && validCloudinaryUrl(remoteUrl)) {
-                runCatching { URL(remoteUrl).openStream().use { BitmapFactory.decodeStream(it) } }.getOrNull()
-            } else {
-                null
-            }
-        }
+    var storedBitmap by remember(localPath) { mutableStateOf<Bitmap?>(null) }
+    var selectedStyleId by remember {
+        mutableStateOf(DiceBearAvatars.selectedStyleFromPath(localPath) ?: DiceBearAvatars.STYLES.first().id)
     }
 
-    // Zero-permission Android Photo Picker (Play policy compliant).
-    val photoPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickVisualMedia(),
-    ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                val processed = withContext(Dispatchers.IO) {
-                    decodeAndResizeAvatar(context, uri)
-                }
-                if (processed != null) {
-                    pickedBitmap = processed.first
-                    viewModel.saveLocalPhoto(processed.second)
-                } else {
-                    viewModel.reportPhotoError("That image could not be read. Try choosing another photo.")
-                }
+    LaunchedEffect(localPath) {
+        DiceBearAvatars.selectedStyleFromPath(localPath)?.let { selectedStyleId = it }
+        storedBitmap = withContext(Dispatchers.IO) {
+            if (localPath.isBlank()) {
+                null
+            } else {
+                val file = File(localPath)
+                if (file.exists()) runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull() else null
             }
         }
     }
 
     LaunchedEffect(state.message, state.error) {
-        if (state.message != null) {
-            pickedBitmap = null
-            sound(FeedbackSound.Success)
-        }
+        if (state.message != null) sound(FeedbackSound.Success)
         if (state.error != null) sound(FeedbackSound.Error)
     }
 
-    val shownBitmap = pickedBitmap ?: storedBitmap
-    val hasStoredPhoto = localPath.isNotBlank() || !remoteUrl.isNullOrBlank()
+    val hasStoredAvatar = localPath.isNotBlank()
 
     SettingsList(modifier) {
+        if (PlatformRuntime.isOnlineAvailable()) {
         item {
             AppleHeroCard(accentColor = colors.accent) {
                 Column(
@@ -138,10 +109,10 @@ fun ProfileSettingsScreen(viewModel: ProfileViewModel, modifier: Modifier = Modi
                             .border(1.5.dp, colors.accent.copy(alpha = 0.28f), CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (shownBitmap != null) {
+                        if (storedBitmap != null) {
                             Image(
-                                bitmap = shownBitmap.asImageBitmap(),
-                                contentDescription = "Profile photo",
+                                bitmap = storedBitmap!!.asImageBitmap(),
+                                contentDescription = "Profile avatar",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.size(96.dp),
                             )
@@ -167,40 +138,58 @@ fun ProfileSettingsScreen(viewModel: ProfileViewModel, modifier: Modifier = Modi
                         }
                     }
                     Spacer(Modifier.height(14.dp))
+                    Text(
+                        "Choose your avatar",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    EZPillRow(
+                        options = DiceBearAvatars.STYLES,
+                        selected = DiceBearAvatars.STYLES.firstOrNull { it.id == selectedStyleId },
+                        onSelect = { selectedStyleId = it.id },
+                        label = { it.label },
+                        enabledFor = { !state.isSaving },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_avatar_styles"),
+                    )
+                    Spacer(Modifier.height(10.dp))
                     Row(
                         Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.Top,
                     ) {
-                        AppleSecondaryButton(
-                            text = if (shownBitmap != null) "Change photo" else "Upload photo",
-                            onClick = {
-                                photoPicker.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                )
-                            },
-                            enabled = !state.isSaving,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("profile_upload_photo_button"),
-                        )
-                        if (hasStoredPhoto && pickedBitmap == null) {
-                            AppleDestructiveButton(
-                                text = "Remove",
-                                onClick = { confirmRemovePhoto = true },
+                        DiceBearAvatars.NAMES.forEach { seed ->
+                            AvatarOption(
+                                styleId = selectedStyleId,
+                                seed = seed,
+                                selected = DiceBearAvatars.isSelected(localPath, selectedStyleId, seed),
                                 enabled = !state.isSaving,
-                                outlined = true,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("profile_remove_photo_button"),
+                                onClick = { viewModel.selectAvatar(selectedStyleId, seed) },
+                                modifier = Modifier.weight(1f),
                             )
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(10.dp))
                     Text(
-                        "Saved privately on this device · works completely offline",
+                        "Generated on this device · works offline · stored privately",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
                     )
+                    if (hasStoredAvatar) {
+                        Spacer(Modifier.height(10.dp))
+                        AppleDestructiveButton(
+                            text = "Remove avatar",
+                            onClick = { confirmRemoveAvatar = true },
+                            enabled = !state.isSaving,
+                            outlined = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("profile_remove_avatar_button"),
+                        )
+                    }
                     state.error?.let {
                         Spacer(Modifier.height(8.dp))
                         Text(it, color = colors.destructive, style = MaterialTheme.typography.labelMedium)
@@ -211,6 +200,7 @@ fun ProfileSettingsScreen(viewModel: ProfileViewModel, modifier: Modifier = Modi
                     }
                 }
             }
+        }
         }
         item { AppleSectionHeader(title = "Profile details") }
         item {
@@ -265,42 +255,81 @@ fun ProfileSettingsScreen(viewModel: ProfileViewModel, modifier: Modifier = Modi
         }
     }
 
-    if (confirmRemovePhoto) {
+    if (confirmRemoveAvatar) {
         AppleConfirmModal(
-            title = "Remove profile photo?",
-            message = "Your avatar will revert to your initials.",
-            confirmLabel = "Remove photo",
+            title = "Remove avatar?",
+            message = "Your profile picture will revert to your initials.",
+            confirmLabel = "Remove avatar",
             destructive = true,
             onConfirm = {
-                confirmRemovePhoto = false
-                pickedBitmap = null
-                viewModel.removePhoto()
+                confirmRemoveAvatar = false
+                viewModel.removeAvatar()
             },
-            onDismiss = { confirmRemovePhoto = false },
+            onDismiss = { confirmRemoveAvatar = false },
         )
     }
 }
 
-private fun decodeAndResizeAvatar(context: Context, uri: android.net.Uri): Pair<Bitmap, ByteArray>? {
-    val rawBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
-    if (rawBytes.isEmpty()) return null
-    val decoded = runCatching { BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size) }.getOrNull()
-        ?: return null
-    val maxDim = 512
-    val scale = minOf(maxDim.toFloat() / decoded.width, maxDim.toFloat() / decoded.height, 1f)
-    val resized = if (scale < 1f) {
-        Bitmap.createScaledBitmap(
-            decoded,
-            (decoded.width * scale).toInt().coerceAtLeast(1),
-            (decoded.height * scale).toInt().coerceAtLeast(1),
-            true,
-        )
-    } else {
-        decoded
+@Composable
+private fun AvatarOption(
+    styleId: String,
+    seed: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val colors = LocalAppColors.current
+    val scheme = MaterialTheme.colorScheme
+    var bitmap by remember(styleId, seed) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(styleId, seed) {
+        bitmap = withContext(Dispatchers.IO) {
+            DiceBearAvatars.renderBitmap(context, styleId, seed, sizePx = 160)
+        }
     }
-    val out = ByteArrayOutputStream()
-    resized.compress(Bitmap.CompressFormat.JPEG, 88, out)
-    return resized to out.toByteArray()
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Pressable(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier.testTag("profile_avatar_option_${styleId}_${seed.lowercase()}"),
+        ) {
+            Box(
+                Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(colors.accentSoft)
+                    .border(
+                        width = if (selected) 2.dp else 1.dp,
+                        color = if (selected) colors.accent else colors.accent.copy(alpha = 0.28f),
+                        shape = CircleShape,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap!!.asImageBitmap(),
+                        contentDescription = "$seed avatar",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(56.dp),
+                    )
+                } else {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                }
+            }
+        }
+        Text(
+            text = seed,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) colors.accentStrong else scheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+    }
 }
 
 internal fun profileInitials(name: String): String {

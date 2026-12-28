@@ -215,7 +215,7 @@ object ReminderScheduler {
 
     /**
      * Evaluates active groups for:
-     * 1) Date-driven lifecycle: auto-archive at group end date (pauses syncing, R2).
+     * 1) Date-driven lifecycle: auto-archive at group end date (R2).
      * 2) Settle-up schedule reminders (day before + on the due date; deduped per due date).
      * 3) Recurring bill confirmations (3, 2, 1 days before + on due date; stops at group end date).
      */
@@ -248,9 +248,6 @@ object ReminderScheduler {
                     )
                 }.getOrNull()?.isSuccess == true
                 if (archived) {
-                    com.ezfinance.app.data.sync.LocalSyncStore.profile(group.id)?.let { p ->
-                        com.ezfinance.app.data.sync.LocalSyncStore.upsertProfile(p.copy(autoSync = false))
-                    }
                     emitLocalNotification(
                         context = context,
                         title = "Group archived: ${group.name}",

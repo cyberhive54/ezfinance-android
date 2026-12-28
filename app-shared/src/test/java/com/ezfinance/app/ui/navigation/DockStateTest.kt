@@ -34,7 +34,7 @@ class DockStateTest {
             DockGraph.pages[Hubs.WALLETS]!!.map { it.label },
         )
         assertEquals(
-            listOf("Plan", "Budgets", "Goals & Savings", "Bills", "Subscriptions"),
+            listOf("Plan", "Budgets", "Goals", "Savings", "Bills", "Subscriptions"),
             DockGraph.pages[Hubs.PLAN]!!.map { it.label },
         )
         assertEquals(
@@ -63,6 +63,7 @@ class DockStateTest {
         assertEquals(Hubs.PLAN, DockGraph.hubFor(Routes.PLAN))
         assertEquals(Hubs.PLAN, DockGraph.hubFor(Routes.BUDGET))
         assertEquals(Hubs.PLAN, DockGraph.hubFor(Routes.GOALS))
+        assertEquals(Hubs.PLAN, DockGraph.hubFor(Routes.SAVINGS))
         assertEquals(Hubs.PLAN, DockGraph.hubFor(Routes.BILLS))
         assertEquals(Hubs.PLAN, DockGraph.hubFor(Routes.SUBSCRIPTIONS))
         assertEquals(Hubs.HOME, DockGraph.hubFor(Routes.HISTORY))
@@ -83,21 +84,15 @@ class DockStateTest {
     }
 
     @Test
-    fun `plan tabs map from legacy planning routes in order`() {
-        assertEquals(
-            listOf(PlanTab.BUDGET, PlanTab.GOALS, PlanTab.BILLS, PlanTab.SUBSCRIPTIONS),
-            PlanTab.entries.toList(),
-        )
-        assertEquals(
-            listOf("Budgets", "Goals", "Bills", "Subscriptions"),
-            PlanTab.entries.map { it.label },
-        )
-        PlanTab.entries.forEach { tab ->
-            assertEquals(tab, planTabForRoute(tab.route))
-        }
+    fun `plan legacy routes map to Plan subpages`() {
+        assertEquals(com.ezfinance.app.ui.feature.plan.PlanPage.BUDGETS, com.ezfinance.app.ui.feature.plan.planPageForRoute(Routes.BUDGET))
+        assertEquals(com.ezfinance.app.ui.feature.plan.PlanPage.GOALS, com.ezfinance.app.ui.feature.plan.planPageForRoute(Routes.GOALS))
+        assertEquals(com.ezfinance.app.ui.feature.plan.PlanPage.SAVINGS, com.ezfinance.app.ui.feature.plan.planPageForRoute(Routes.SAVINGS))
+        assertEquals(com.ezfinance.app.ui.feature.plan.PlanPage.BILLS, com.ezfinance.app.ui.feature.plan.planPageForRoute(Routes.BILLS))
+        assertEquals(com.ezfinance.app.ui.feature.plan.PlanPage.SUBSCRIPTIONS, com.ezfinance.app.ui.feature.plan.planPageForRoute(Routes.SUBSCRIPTIONS))
         assertEquals(Routes.PLAN, DockGraph.root(Hubs.PLAN))
-        assertNull(planTabForRoute(Routes.PLAN))
-        assertNull(planTabForRoute(Routes.ACCOUNTS))
+        assertNull(com.ezfinance.app.ui.feature.plan.planPageForRoute(Routes.PLAN))
+        assertNull(com.ezfinance.app.ui.feature.plan.planPageForRoute(Routes.ACCOUNTS))
     }
 
     @Test
@@ -191,7 +186,7 @@ class DockStateTest {
 
     @Test
     fun `add button geometry is a compact circle beside the dock`() {
-        assertNotNull(PlanTab.BUDGET)
+        assertNotNull(com.ezfinance.app.ui.feature.plan.PlanPage.BUDGETS)
         assertEquals(56f, DOCK_ADD_BUTTON_SIZE_DP, 0.001f)
         assertEquals(8f, DOCK_ADD_GAP_DP, 0.001f)
         // 360dp phone: 336dp row - 8 gap - 56 button = 272dp dock -> 50.4dp slots.

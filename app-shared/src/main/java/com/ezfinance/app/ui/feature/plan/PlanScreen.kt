@@ -1,82 +1,81 @@
 package com.ezfinance.app.ui.feature.plan
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.Column
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
-import com.ezfinance.app.ui.common.REDUCED_MOTION_DURATION_MS
-import com.ezfinance.app.ui.common.SelectorTrack
-import com.ezfinance.app.ui.navigation.PlanTab
 import com.ezfinance.app.ui.theme.LocalReduceMotion
 
 /**
- * Plan hub (Navigation v3): one destination hosting Budgets · Goals · Bills ·
- * Subscriptions as selector pills over the existing screens. Only the active tab
- * composes, so its list registers with the scroll chrome (compact dock).
+ * Plan shell: separate hub landing and subpages. Header, dock and the contextual selector
+ * live in AppNavHost and read the same [PlanChromeState] via [LocalPlanChrome].
  */
 @Composable
 fun PlanScreen(
-    requestedTab: PlanTab?,
-    onRequestedTabConsumed: () -> Unit,
-    budgetsContent: @Composable () -> Unit,
-    goalsContent: @Composable () -> Unit,
-    billsContent: @Composable () -> Unit,
+    chrome: PlanChromeState,
+    hubContent: @Composable () -> Unit,
+    budgetsContent: @Composable (history: Boolean) -> Unit,
+    goalsContent: @Composable (savings: Boolean) -> Unit,
+    billsContent: @Composable (view: PlanBillsView) -> Unit,
     subscriptionsContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var activeKey by rememberSaveable {
-        mutableStateOf((requestedTab ?: PlanTab.BUDGET).key)
-    }
-    val activeTab = PlanTab.entries.firstOrNull { it.key == activeKey } ?: PlanTab.BUDGET
-    val reduceMotion = LocalReduceMotion.current
-
-    LaunchedEffect(requestedTab) {
-        if (requestedTab != null) {
-            activeKey = requestedTab.key
-            onRequestedTabConsumed()
-        }
-    }
-
-    Column(modifier.fillMaxSize()) {
-        SelectorTrack(
-            options = PlanTab.entries,
-            selected = activeTab,
-            onSelect = { activeKey = it.key },
-            label = { it.label },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(top = 6.dp, bottom = 4.dp)
-                .testTag("plan_tabs_track"),
-        )
-        AnimatedContent(
-            targetState = activeTab,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            transitionSpec = {
-                fadeIn(tween(if (reduceMotion) REDUCED_MOTION_DURATION_MS else 180)) togetherWith
-                    fadeOut(tween(if (reduceMotion) REDUCED_MOTION_DURATION_MS else 140))
-            },
-            label = "plan_tab_content",
-        ) { tab ->
-            when (tab) {
-                PlanTab.BUDGET -> budgetsContent()
-                PlanTab.GOALS -> goalsContent()
-                PlanTab.BILLS -> billsContent()
-                PlanTab.SUBSCRIPTIONS -> subscriptionsContent()
+    CompositionLocalProvider(LocalPlanChrome provides chrome) {
+        Box(modifier.fillMaxSize()) {
+            if (chrome.page == PlanPage.HUB) {
+                hubContent()
+            } else {
+                key(chrome.page, chrome.billsView) {
+                    val reduceMotion = LocalReduceMotion.current
+                    val appear = remember { Animatable(if (reduceMotion) 1f else 0f) }
+                    LaunchedEffect(Unit) {
+                        if (reduceMotion) {
+                            appear.snapTo(1f)
+                        } else {
+                            appear.snapTo(0f)
+                            appear.animateTo(
+                                targetValue = 1f,
+                                animationSpec = spring(
+                                    dampingRatio = 0.78f,
+                                    stiffness = Spring.StiffnessLow,
+                                ),
+                            )
+                        }
+                    }
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val t = appear.value
+                                alpha = t.coerceIn(0f, 1f)
+                                val s = 0.97f + 0.03f * t
+                                scaleX = s
+                                scaleY = s
+                                translationY = (1f - t) * -42.dp.toPx()
+                                transformOrigin = TransformOrigin(0.5f, 0f)
+                            },
+                    ) {
+                        when (chrome.page) {
+                            PlanPage.BUDGETS -> budgetsContent(false)
+                            PlanPage.BUDGET_HISTORY -> budgetsContent(true)
+                            PlanPage.GOALS -> goalsContent(false)
+                            PlanPage.SAVINGS -> goalsContent(true)
+                            PlanPage.BILLS -> billsContent(chrome.billsView)
+                            PlanPage.SUBSCRIPTIONS -> subscriptionsContent()
+                            PlanPage.HUB -> Unit
+                        }
+                    }
+                }
             }
         }
     }

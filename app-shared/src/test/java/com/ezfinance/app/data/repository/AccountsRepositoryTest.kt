@@ -6,6 +6,7 @@ import com.ezfinance.app.data.model.AccountUpdate
 import com.ezfinance.app.data.model.LedgerEntryRow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -144,8 +145,68 @@ class AccountsRepositoryTest {
     @Test
     fun `account input validation matches the canonical type list`() {
         assertNull(validateAccountInput("Cash", "cash", "INR"))
+        assertNull(validateAccountInput("HDFC", "bank", "INR"))
+        assertNull(validateAccountInput("ICICI", "credit", "INR"))
+        assertNull(validateAccountInput("PhonePe", "wallet", "INR"))
+        assertNull(validateAccountInput("Gold", "other", "INR"))
         assertEquals("Name is required", validateAccountInput(" ", "cash", "INR"))
         assertEquals("Choose a valid wallet type", validateAccountInput("Cash", "unknown", "INR"))
         assertEquals("Currency must be a 3-letter code", validateAccountInput("Cash", "cash", "IN"))
+    }
+
+    @Test
+    fun `wallet type groups map legacy stored types to the four UI groups`() {
+        assertEquals("bank", walletTypeGroup("savings"))
+        assertEquals("bank", walletTypeGroup("checking"))
+        assertEquals("bank", walletTypeGroup("bank"))
+        assertEquals("credit", walletTypeGroup("credit"))
+        assertEquals("credit", walletTypeGroup("credit_card"))
+        assertEquals("wallet", walletTypeGroup("wallet"))
+        assertEquals("other", walletTypeGroup("cash"))
+        assertEquals("other", walletTypeGroup("investment"))
+        assertEquals("other", walletTypeGroup("other"))
+        assertEquals("bank", walletTypeGroup("SAVINGS"))
+    }
+
+    @Test
+    fun `include in balance marker round trips and excluded wallets stay out of totals`() {
+        val excludedNotes = applyIncludeInBalanceMarker("A/c ··4821", includeInBalance = false)
+        assertTrue(isExcludedFromBalance(excludedNotes))
+        assertTrue(excludedNotes.orEmpty().contains("··4821"))
+
+        val includedNotes = applyIncludeInBalanceMarker(excludedNotes, includeInBalance = true)
+        assertFalse(isExcludedFromBalance(includedNotes))
+        assertEquals("A/c ··4821", includedNotes)
+
+        val snapshot = buildAccountsSnapshot(
+            rows = listOf(
+                row(id = "a1", opening = 100.0).copy(notes = excludedNotes),
+                row(id = "a2", opening = 40.0),
+            ),
+            entries = emptyList(),
+        )
+        assertFalse(snapshot.accounts.first { it.id == "a1" }.includeInBalance)
+        assertTrue(snapshot.accounts.first { it.id == "a2" }.includeInBalance)
+        assertEquals(40.0, snapshot.totalByCurrency.getValue("USD"), 1e-9)
+    }
+
+    @Test
+    fun `create stores provider institution and include toggle marker for wallet type`() = runBlocking {
+        val source = FakeSource()
+        val repo = AccountsRepository(source) { "user-1" }
+        val result = repo.create(
+            AccountInput(
+                name = "PhonePe Wallet",
+                type = "wallet",
+                currency = "INR",
+                openingBalance = 250.0,
+                institution = "PhonePe",
+                includeInBalance = false,
+            ),
+        )
+        assertTrue(result.isSuccess)
+        assertEquals("wallet", source.inserted?.type)
+        assertEquals("PhonePe", source.inserted?.institution)
+        assertTrue(isExcludedFromBalance(source.inserted?.notes))
     }
 }

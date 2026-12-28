@@ -110,6 +110,15 @@ fun latestSnapshotRateToUsd(entries: List<TransactionRow>, currency: String): Do
         .maxByOrNull { it.date }?.fxRateToUsd
 
 private val WALLET_MARKER_REGEX = Regex("\\[wallet:([^\\]]+)\\]")
+private val PERSONAL_SCOPE_REGEX = Regex("\\[scope:personal\\]")
+private val GROUP_MARKER_REGEX = Regex("\\[group:([^|\\]]+)(?:\\|([^\\]]*))?\\]")
+
+data class BudgetScopeMarkers(
+    val walletId: String? = null,
+    val personal: Boolean = false,
+    val groupId: String? = null,
+    val groupName: String? = null,
+)
 
 fun extractBudgetWalletId(notes: String?): String? =
     notes?.let { WALLET_MARKER_REGEX.find(it)?.groupValues?.getOrNull(1)?.trim() }?.takeIf { it.isNotBlank() }
@@ -117,11 +126,66 @@ fun extractBudgetWalletId(notes: String?): String? =
 fun stripBudgetWalletMarker(notes: String?): String =
     notes.orEmpty().replace(WALLET_MARKER_REGEX, "").trim()
 
+/** Reads all budget scope markers from notes (wallet marker stays backward compatible). */
+fun budgetScopeMarkers(notes: String?): BudgetScopeMarkers {
+    val raw = notes.orEmpty()
+    val wallet = WALLET_MARKER_REGEX.find(raw)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() }
+    val groupMatch = GROUP_MARKER_REGEX.find(raw)
+    val groupId = groupMatch?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() }
+    val groupName = groupMatch?.groupValues?.getOrNull(2)?.trim()?.takeIf { it.isNotBlank() }
+    val personal = PERSONAL_SCOPE_REGEX.containsMatchIn(raw)
+    return BudgetScopeMarkers(
+        walletId = wallet,
+        personal = personal && groupId == null && wallet == null,
+        groupId = groupId,
+        groupName = groupName,
+    )
+}
+
+fun extractBudgetGroupId(notes: String?): String? = budgetScopeMarkers(notes).groupId
+
+fun extractBudgetGroupName(notes: String?): String? = budgetScopeMarkers(notes).groupName
+
+fun isPersonalBudgetNotes(notes: String?): Boolean = budgetScopeMarkers(notes).personal
+
+/** Removes every budget scope marker while preserving user notes. */
+fun stripBudgetScopeMarkers(notes: String?): String =
+    notes.orEmpty()
+        .replace(WALLET_MARKER_REGEX, "")
+        .replace(PERSONAL_SCOPE_REGEX, "")
+        .replace(GROUP_MARKER_REGEX, "")
+        .trim()
+
 fun withBudgetWalletMarker(walletId: String?, notes: String?): String? {
     val cleaned = stripBudgetWalletMarker(notes)
     if (walletId.isNullOrBlank()) return cleaned.takeIf { it.isNotBlank() }
     val tag = "[wallet:$walletId]"
     return if (cleaned.isBlank()) tag else "$tag\n$cleaned"
+}
+
+/** Writes wallet/personal/group scope markers in one canonical block before user notes. */
+fun withBudgetScopeMarkers(
+    notes: String?,
+    walletId: String? = null,
+    personal: Boolean = false,
+    groupId: String? = null,
+    groupName: String? = null,
+): String? {
+    val cleaned = stripBudgetScopeMarkers(notes)
+    val tags = buildList {
+        walletId?.trim()?.takeIf { it.isNotBlank() }?.let { add("[wallet:$it]") }
+        if (groupId != null && groupId.isNotBlank()) {
+            val safeName = groupName.orEmpty().replace("]", "").replace("|", "/").trim()
+            add(if (safeName.isBlank()) "[group:${groupId.trim()}]" else "[group:${groupId.trim()}|$safeName]")
+        } else if (personal) {
+            add("[scope:personal]")
+        }
+    }
+    return when {
+        tags.isEmpty() -> cleaned.takeIf { it.isNotBlank() }
+        cleaned.isBlank() -> tags.joinToString("\n")
+        else -> "${tags.joinToString(" ")}\n$cleaned"
+    }
 }
 
 /**
@@ -140,14 +204,20 @@ fun matchingBudgetEntries(
     val start = budget.startDate ?: range.start
     val end = budget.endDate ?: range.end
     val walletId = extractBudgetWalletId(budget.notes)
+    val groupId = extractBudgetGroupId(budget.notes)
     return entries.filter {
+        val groupMatch = groupId == null || (
+            it.source == CombinedFinance.SOURCE_SHARED &&
+                (it.metadata["group_id"] as? JsonPrimitive)?.content == groupId
+            )
         (it.source == "personal" || it.source == CombinedFinance.SOURCE_SHARED) &&
             it.deletedAt == null &&
             !isTransfer(it) &&
             it.direction == "out" &&
             it.date in start..end &&
             (budget.categoryId == null || it.categoryId == budget.categoryId) &&
-            (walletId == null || it.accountId == walletId)
+            (walletId == null || it.accountId == walletId) &&
+            groupMatch
     }
 }
 
@@ -199,32 +269,99 @@ fun buildBudgetSnapshot(
     )
 }
 
-/** Overall budgets first, then category groups, then wallet budgets. */
-fun groupBudgets(items: List<BudgetItem>): List<BudgetGroup> {
-    val overall = items.filter { it.budget.categoryId == null && extractBudgetWalletId(it.budget.notes) == null }
-    val wallets = items.filter { extractBudgetWalletId(it.budget.notes) != null }
-    val categories = LinkedHashMap<String, List<BudgetItem>>()
+/**
+ * Prototype order: Overall, Personal, Wallets, then category/group groups sorted by label.
+ * Existing UI labels can be resolved by passing category/group name maps.
+ */
+fun groupBudgets(
+    items: List<BudgetItem>,
+    categoryNames: Map<String, String> = emptyMap(),
+    groupNames: Map<String, String> = emptyMap(),
+): List<BudgetGroup> {
+    val overall = mutableListOf<BudgetItem>()
+    val personal = mutableListOf<BudgetItem>()
+    val wallets = mutableListOf<BudgetItem>()
+    val named = LinkedHashMap<String, MutableList<BudgetItem>>()
     for (item in items) {
-        if (extractBudgetWalletId(item.budget.notes) != null) continue
-        val id = item.budget.categoryId ?: continue
-        categories[id] = (categories[id] ?: emptyList()) + item
+        val markers = budgetScopeMarkers(item.budget.notes)
+        when {
+            markers.walletId != null -> wallets += item
+            markers.groupId != null -> {
+                val key = "group:${markers.groupId}"
+                named.getOrPut(key) { mutableListOf() } += item
+            }
+            markers.personal -> personal += item
+            item.budget.categoryId != null -> {
+                val key = item.budget.categoryId
+                named.getOrPut(key) { mutableListOf() } += item
+            }
+            else -> overall += item
+        }
     }
-    return buildList {
+    val groups = buildList {
         if (overall.isNotEmpty()) add(BudgetGroup("overall", "Overall", overall))
-        categories.forEach { (id, group) -> add(BudgetGroup(id, "Category", group)) }
+        if (personal.isNotEmpty()) add(BudgetGroup("personal", "Personal", personal))
         if (wallets.isNotEmpty()) add(BudgetGroup("wallets", "Wallets", wallets))
+        val order = listOf("overall", "personal", "wallets")
+        named.entries
+            .map { (key, list) ->
+                val label = if (key.startsWith("group:")) {
+                    val gid = key.removePrefix("group:")
+                    groupNames[gid]
+                        ?: budgetScopeMarkers(list.first().budget.notes).groupName
+                        ?: "Group"
+                } else {
+                    categoryNames[key] ?: "Category"
+                }
+                BudgetGroup(key, label, list)
+            }
+            .sortedWith(Comparator { a, b ->
+                val ai = order.indexOf(a.key)
+                val bi = order.indexOf(b.key)
+                when {
+                    ai != -1 || bi != -1 -> (if (ai == -1) 99 else ai) - (if (bi == -1) 99 else bi)
+                    else -> a.label.compareTo(b.label, ignoreCase = true)
+                }
+            })
+            .forEach { add(it) }
+    }
+    return groups
+}
+
+enum class BudgetHistoryStatus(val label: String) {
+    FINISHED("Finished"),
+    ROLLED_OVER("Rolled over"),
+    ARCHIVED("Archived"),
+}
+
+data class BudgetHistoryGroup(val status: BudgetHistoryStatus, val items: List<BudgetItem>)
+
+fun budgetHistoryStatusOf(item: BudgetItem, logs: List<BudgetLogRow>): BudgetHistoryStatus {
+    val relevant = logs.filter { it.budgetId == item.budget.id }
+    return when {
+        relevant.any { it.action == "archived" || it.action == "archive" } -> BudgetHistoryStatus.ARCHIVED
+        relevant.any { it.action == "rollover" || it.action == "rolled_over" } -> BudgetHistoryStatus.ROLLED_OVER
+        else -> BudgetHistoryStatus.FINISHED
+    }
+}
+
+fun budgetHistoryGroups(history: List<BudgetItem>, logs: List<BudgetLogRow>): List<BudgetHistoryGroup> {
+    val statuses = listOf(BudgetHistoryStatus.FINISHED, BudgetHistoryStatus.ROLLED_OVER, BudgetHistoryStatus.ARCHIVED)
+    return statuses.mapNotNull { status ->
+        val items = history.filter { budgetHistoryStatusOf(it, logs) == status }
+        if (items.isEmpty()) null else BudgetHistoryGroup(status, items)
     }
 }
 
 fun validateBudgetInput(input: BudgetInput): String? = when {
-    input.name.isBlank() -> "Name is required"
-    input.amount <= 0.0 -> "Amount must be greater than zero"
+    input.name.isBlank() -> "Give your budget a name."
+    input.amount <= 0.0 -> "Amount must be greater than zero."
     input.currency.isBlank() -> "Choose a currency"
     input.period !in PERIODS -> "Choose a valid period"
     input.period == "custom" && (input.startDate.isNullOrBlank() || input.endDate.isNullOrBlank()) ->
-        "Choose both custom dates"
+        "Choose both start and end dates."
     input.startDate != null && input.endDate != null && input.startDate > input.endDate ->
-        "End date must be on or after the start date"
+        "End date must be after start date."
     else -> null
 }
 

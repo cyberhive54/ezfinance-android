@@ -41,7 +41,7 @@ class BudgetViewModelTest {
     @Test
     fun `form validation names the problem before any write`() {
         assertNull(validateBudgetForm(form()))
-        assertTrue(validateBudgetForm(form(name = " "))!!.contains("Name"))
+        assertEquals("Give your budget a name.", validateBudgetForm(form(name = " ")))
         assertTrue(validateBudgetForm(form(amount = "abc"))!!.contains("number"))
         assertTrue(validateBudgetForm(form(amount = "0"))!!.contains("greater"))
         assertTrue(validateBudgetForm(form().copy(period = "custom", startDate = "2026-11-01"))!!.contains("dates"))

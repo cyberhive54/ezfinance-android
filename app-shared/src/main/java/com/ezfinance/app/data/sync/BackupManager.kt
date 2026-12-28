@@ -169,6 +169,83 @@ object BackupManager {
         }
     }
 
+    /**
+     * Re-encrypts an existing `.ezbackup` archive for a new passphrase without touching local data.
+     * Decrypts and verifies the payload plus every attachment before returning a fresh archive
+     * with the same manifest and entry layout (only the encryption envelopes change).
+     */
+    suspend fun reencryptBackupZip(
+        zipBytes: ByteArray,
+        oldPassphrase: String,
+        newPassphrase: String,
+    ): Result<ByteArray> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(newPassphrase.length >= 6) { "Use a passphrase of at least 6 characters" }
+            val entries = safeUnzip(zipBytes)
+            val manifestRaw = entries[MANIFEST_ENTRY] ?: error("Missing backup manifest")
+            val manifest = json.decodeFromString<BackupManifest>(String(manifestRaw, StandardCharsets.UTF_8))
+            require(manifest.kind == "ezbackup") { "Selected file is not an .ezbackup archive" }
+            val iterations = manifest.kdfIterations
+            val encPayload = entries[PAYLOAD_ENTRY] ?: error("Missing encrypted payload")
+            val payload = decryptBackupEnvelope(encPayload, oldPassphrase, iterations)
+            val reencryptedPayload = try {
+                BackupCrypto.encrypt(payload, newPassphrase, iterations)
+            } finally {
+                payload.fill(0)
+            }
+            val reencryptedAttachments = LinkedHashMap<String, ByteArray>()
+            entries.forEach { (name, bytes) ->
+                if (!name.startsWith("attachments/")) return@forEach
+                val mainEntry = if (name.endsWith(".ezb")) name.removeSuffix(".ezb") else name
+                val baseName = mainEntry.removePrefix("attachments/")
+                val clear = decryptBackupEnvelope(bytes, oldPassphrase, iterations)
+                try {
+                    manifest.attachmentChecksums[baseName]?.let { expectedHash ->
+                        check(NostrCrypto.sha256Hex(clear) == expectedHash) {
+                            "Attachment checksum mismatch in backup"
+                        }
+                    }
+                    reencryptedAttachments[name] = BackupCrypto.encrypt(clear, newPassphrase, iterations)
+                } finally {
+                    clear.fill(0)
+                }
+            }
+            val bos = ByteArrayOutputStream()
+            ZipOutputStream(bos).use { zos ->
+                zos.putNextEntry(ZipEntry(PAYLOAD_ENTRY))
+                zos.write(reencryptedPayload)
+                zos.closeEntry()
+                reencryptedAttachments.forEach { (name, bytes) ->
+                    zos.putNextEntry(ZipEntry(name))
+                    zos.write(bytes)
+                    zos.closeEntry()
+                }
+                entries.forEach { (name, bytes) ->
+                    if (name == PAYLOAD_ENTRY || name == MANIFEST_ENTRY || name.startsWith("attachments/")) {
+                        return@forEach
+                    }
+                    zos.putNextEntry(ZipEntry(name))
+                    zos.write(bytes)
+                    zos.closeEntry()
+                }
+                zos.putNextEntry(ZipEntry(MANIFEST_ENTRY))
+                zos.write(manifestRaw)
+                zos.closeEntry()
+            }
+            bos.toByteArray()
+        }
+    }
+
+    private fun decryptBackupEnvelope(
+        envelope: ByteArray,
+        passphrase: String,
+        iterations: Int,
+    ): ByteArray = try {
+        BackupCrypto.decrypt(envelope, passphrase, iterations)
+    } catch (_: Exception) {
+        error("Current backup passphrase is incorrect or the archive is corrupted.")
+    }
+
     /** Parse & decrypt `.ezbackup` archive safely without modifying local DB until user confirms. */
     suspend fun previewBackupZip(zipBytes: ByteArray, passphrase: String): Result<BackupPreview> =
         withContext(Dispatchers.IO) {

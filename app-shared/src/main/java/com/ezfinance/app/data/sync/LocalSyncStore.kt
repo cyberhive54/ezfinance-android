@@ -70,7 +70,6 @@ object LocalSyncStore {
         val identity: LocalDeviceIdentity,
         val profiles: Map<String, GroupSyncProfile> = emptyMap(),
         val opsByGroup: Map<String, List<GroupOp>> = emptyMap(),
-        val relays: List<RelayConfig> = DEFAULT_NOSTR_RELAYS.map { RelayConfig(it, enabled = true, isDefault = true) },
         val prefs: SyncBackupPrefs = SyncBackupPrefs(),
         val seenUpdates: List<LocalSharedUpdate> = emptyList(),
         val lastHlcByGroup: Map<String, HlcClock> = emptyMap(),
@@ -524,54 +523,37 @@ object LocalSyncStore {
     fun queuedOps(): List<GroupOp> =
         _state.value.opsByGroup.values.flatten().filter { it.syncState == OpSyncState.QUEUED.key }
 
-    // ---- Relays ----
-    fun relays(): List<RelayConfig> = _state.value.relays
-    fun enabledRelayUrls(): List<String> = _state.value.relays.filter { it.enabled && NostrCrypto.isSafeRelayUrl(it.url) }.map { it.url }
+    /** Expense ids whose latest change is queued locally waiting for online sync. */
+    fun pendingExpenseIds(groupId: String): Set<String> =
+        _state.value.opsByGroup[groupId].orEmpty()
+            .filter { it.syncState == OpSyncState.QUEUED.key }
+            .mapNotNull { op ->
+                when (GroupOpType.fromKey(op.opType)) {
+                    GroupOpType.ADD_EXPENSE, GroupOpType.EDIT_EXPENSE ->
+                        runCatching { json.decodeFromString<RemoteGroupSyncApplier.RemoteExpenseDto>(op.payloadJson).expenseId }.getOrNull()
+                    GroupOpType.VOID_EXPENSE ->
+                        runCatching { json.decodeFromString<RemoteGroupSyncApplier.RemoteVoidDto>(op.payloadJson).expenseId }.getOrNull()
+                    else -> null
+                }
+            }
+            .filter { it.isNotBlank() }
+            .toSet()
 
-    fun addRelay(url: String): Boolean {
-        val clean = url.trim().trimEnd('/')
-        if (!NostrCrypto.isSafeRelayUrl(clean)) return false
-        var added = false
-        mutate { s ->
-            if (s.relays.any { it.url.equals(clean, ignoreCase = true) }) return@mutate s
-            added = true
-            s.copy(relays = s.relays + RelayConfig(url = clean, enabled = true, isDefault = false))
-        }
-        return added
-    }
-
-    fun removeRelay(url: String) {
-        mutate { s -> s.copy(relays = s.relays.filterNot { it.url.equals(url, ignoreCase = true) }) }
-    }
-
-    fun setRelayEnabled(url: String, enabled: Boolean) {
-        mutate { s ->
-            s.copy(relays = s.relays.map { if (it.url.equals(url, ignoreCase = true)) it.copy(enabled = enabled) else it })
-        }
-    }
-
-    fun recordRelayStatus(url: String, ok: Boolean, error: String? = null) {
-        mutate { s ->
-            s.copy(
-                relays = s.relays.map {
-                    if (it.url.equals(url, ignoreCase = true)) {
-                        it.copy(
-                            lastOkAtMs = if (ok) System.currentTimeMillis() else it.lastOkAtMs,
-                            lastError = if (ok) null else error,
-                        )
-                    } else {
-                        it
-                    }
-                },
-            )
-        }
-    }
-
-    fun resetDefaultRelays() {
-        mutate { s ->
-            s.copy(relays = DEFAULT_NOSTR_RELAYS.map { RelayConfig(it, enabled = true, isDefault = true) })
-        }
-    }
+    /** Settlement/payment ids whose change is queued locally waiting for online sync. */
+    fun pendingSettlementIds(groupId: String): Set<String> =
+        _state.value.opsByGroup[groupId].orEmpty()
+            .filter { it.syncState == OpSyncState.QUEUED.key }
+            .mapNotNull { op ->
+                when (GroupOpType.fromKey(op.opType)) {
+                    GroupOpType.ADD_SETTLEMENT ->
+                        runCatching { json.decodeFromString<RemoteGroupSyncApplier.RemoteSettlementDto>(op.payloadJson).settlementId }.getOrNull()
+                    GroupOpType.VOID_EXPENSE ->
+                        runCatching { json.decodeFromString<RemoteGroupSyncApplier.RemoteVoidDto>(op.payloadJson).settlementId }.getOrNull()
+                    else -> null
+                }
+            }
+            .filter { it.isNotBlank() }
+            .toSet()
 
     // ---- Preferences ----
     fun prefs(): SyncBackupPrefs = _state.value.prefs
@@ -633,7 +615,6 @@ object LocalSyncStore {
                 incoming.opsByGroup.forEach { (gid, ops) ->
                     mergedOps[gid] = GroupOpLogEngine.mergeOps(mergedOps[gid].orEmpty(), ops)
                 }
-                val mergedRelays = (current.relays + incoming.relays).distinctBy { it.url.lowercase() }
                 val mergedUpdates = (current.seenUpdates + incoming.seenUpdates)
                     .distinctBy { it.id }
                     .sortedByDescending { it.atMs }
@@ -641,7 +622,6 @@ object LocalSyncStore {
                 current.copy(
                     profiles = mergedProfiles,
                     opsByGroup = mergedOps,
-                    relays = mergedRelays,
                     seenUpdates = mergedUpdates,
                 )
             }
